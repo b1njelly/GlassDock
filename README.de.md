@@ -1,5 +1,9 @@
 ﻿# GlassDock
 
+> **🚀 Morgen kommt ein großes Update!** Neues Claude-Status-Widget, CPU- & RAM-Anzeige, Zwischenablage-Verlauf und Anpassen per Rechtsklick. [Zur Ankündigung →](https://github.com/b1njelly/GlassDock/issues/1)
+
+[![GlassDock – coming tomorrow](docs/teaser.png)](https://github.com/b1njelly/GlassDock/issues/1)
+
 *English version: [README.md](README.md)*
 
 Ein Dock im macOS-Stil für Windows 11 (und Windows 10 22H2). Es ersetzt die Windows-Taskleiste.

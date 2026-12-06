@@ -1,5 +1,9 @@
 # GlassDock
 
+> **🚀 Big update coming tomorrow!** New Claude status widget, CPU & RAM monitor, clipboard history and customization with a right-click. [Read the announcement →](https://github.com/b1njelly/GlassDock/issues/1)
+
+[![GlassDock – coming tomorrow](docs/teaser.png)](https://github.com/b1njelly/GlassDock/issues/1)
+
 A macOS-style dock for Windows 11 that replaces the Windows taskbar.
 Native C++20 with Win32, Direct2D and DirectComposition: no Electron, no .NET, no third-party libraries.
 One ~570 KB `.exe`, no installer, no admin rights, **0 % CPU when idle**.
