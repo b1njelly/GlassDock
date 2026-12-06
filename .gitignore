@@ -1,0 +1,7 @@
+build/
+out/
+dist/
+.vs/
+*.user
+# local AI working notes, not part of the project
+CLAUDE.md

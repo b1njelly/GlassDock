@@ -1,0 +1,65 @@
+#pragma once
+
+#include <string>
+#include <vector>
+
+namespace gd {
+
+struct DockSettings
+{
+    int iconSize = 36;      // Basisgröße der Icons (DIP)
+    int maxIconSize = 50;   // Größe unter der Maus (= iconSize: keine Vergrößerung)
+    int magnifyRadius = 3;  // Wirkungsradius in Icons
+    bool hoverHill = true;  // Hügel in der Leiste statt Icon-Vergrößerung
+    int genieMinimizeMs = 550; // Genie-Effekt beim Minimieren
+    int genieRestoreMs = 600;  // Genie-Effekt beim Wiederherstellen
+    bool hideTaskbar = true; // Windows-Taskleiste ausblenden
+    bool autoHide = false;   // Dock nur zeigen, wenn die Maus an den unteren Rand geht
+    bool showStart = true;   // Startmenü-Knopf links im Dock
+    std::wstring monitor;    // Gerätename (\\.\DISPLAY2); leer = primärer Monitor
+};
+
+struct PinnedApp
+{
+    std::wstring exePath;
+    std::wstring arguments;
+    std::wstring aumid;
+};
+
+// INI-Datei in %APPDATA%\GlassDock\settings.ini (UTF-16, damit Umlaute in Pfaden gehen)
+//
+// [Dock]         IconSize=36  MaxIconSize=60  MagnifyRadius=3  HideTaskbar=1  AutoHide=0
+//                StartButton=1  Monitor=
+// [Pinned]       Count=2
+// [Pinned.0]     Path=C:\...\app.exe  Args=...  AUMID=...
+class Settings
+{
+public:
+    bool Initialize();
+
+    // Fehlende Werte werden mit Standardwerten in die Datei geschrieben (zum Bearbeiten)
+    [[nodiscard]] DockSettings LoadDock() const;
+    void SaveFlag(const wchar_t* key, bool value) const;
+    void SaveMonitor(const std::wstring& device) const;
+    [[nodiscard]] const std::wstring& Path() const { return path_; }
+
+    [[nodiscard]] std::vector<PinnedApp> LoadPinned() const;
+    void SavePinned(const std::vector<PinnedApp>& apps) const;
+
+    // Zustand der Windows-Taskleiste vor dem Ausblenden (ABS_*-Flags); 0xFFFFFFFF = nichts gemerkt
+    [[nodiscard]] unsigned LoadTaskbarState() const;
+    void SaveTaskbarState(unsigned state) const;
+    void ClearTaskbarState() const;
+
+    // Autostart über HKCU\Software\Microsoft\Windows\CurrentVersion\Run (keine Admin-Rechte)
+    static bool IsAutostartEnabled();
+    static bool SetAutostart(bool enabled);
+
+private:
+    [[nodiscard]] std::wstring Read(const wchar_t* section, const wchar_t* key) const;
+    void Write(const wchar_t* section, const wchar_t* key, const std::wstring& value) const;
+
+    std::wstring path_;
+};
+
+} // namespace gd
