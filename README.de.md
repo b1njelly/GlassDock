@@ -190,7 +190,7 @@ Nach dem ersten Genie-Effekt behält der Grafiktreiber etwa 1 MB als Puffer-Pool
 
 - **RAM-Ziel < 15 MB nicht erreicht.**
   - Allein D3D11, D2D und der Intel-Treiber belegen schon ~18 MB, bevor das Dock etwas zeichnet.
-  - Im Leerlauf liegt das Dock nahe an der Grenze von 30 MB. Nach der Suche (etwa 33 MB) oder einem Ordnerklick (etwa 32 MB) bleibt es etwas darüber. Auf anderen GPUs (NVIDIA/AMD) können die Werte abweichen.
+  - Direkt nach dem Start sind es rund 30 MB. Bei normaler Nutzung wächst der Wert: 42 MB nach 14 Minuten, einmal gemessen 55 MB. Das wird noch untersucht. Auf anderen GPUs (NVIDIA/AMD) können die Werte abweichen.
 - **Genie-Effekt nur bei Klicks im Dock.**
   - Wird ein Fenster über seine eigene Titelleiste minimiert, läuft die Windows-Animation (sie fliegt aber ins richtige Dock-Icon).
   - Wurde ein Fenster nicht über das Dock minimiert, zeigt das Wiederherstellen eine einfache Zoom-Vorschau statt des Genie-Effekts.

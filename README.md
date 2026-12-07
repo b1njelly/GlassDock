@@ -200,11 +200,11 @@ Measured on Windows 11 build 26300, Intel Arc graphics, 2880×1800 at 200 %, Rel
 | EXE size (v1.3)                               | **~800 KB**                                           |
 
 About 18 MB of the idle RAM is D3D11, Direct2D and the graphics driver before the dock draws anything.
-Opening the search or a folder adds a few MB until the next restart.
+In normal use it grows to roughly 40 MB, see Known limitations.
 
 ## Known limitations
 
-- **RAM:** idle use is close to 30 MB. After using the search (about 33 MB) or opening a pinned folder (about 32 MB) it stays a bit higher.
+- **RAM:** about 30 MB right after start. In normal use it grows: 42 MB after 14 minutes, and once 55 MB (target was under 30 MB). This will be investigated.
 - **Genie effect only for dock clicks.** When a window is minimized from its own title bar, the Windows animation runs instead (it still flies into the correct dock icon). Windows that cannot be captured with `PrintWindow` (some games, protected video) show up black or empty in the effect.
 - **Dropping a file onto Microsoft Paint** currently restarts Paint instead of opening the file. Other apps work.
 - The order of unpinned (only running) apps is not saved.
