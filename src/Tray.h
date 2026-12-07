@@ -36,7 +36,23 @@ public:
         ToggleAutostart = 1006,
         ToggleStartButton = 1007,
         TaskManager = 1008,
-        MonitorFirst = 1100, // + Index in MenuState::monitors
+        // Seiten des Dock-Menüs
+        PageWidgets = 1010,
+        Back = 1012,
+        OpenSettings = 1013,
+        // Widgets ein/aus
+        WidgetTray = 1020,
+        WidgetMedia = 1021,
+        WidgetClaude = 1022,
+        WidgetSysMon = 1023,
+        WidgetClipboard = 1024,
+        WidgetStatus = 1025,
+        WidgetClock = 1026,
+        // Widget-Rechtsklick
+        HideWidget = 1040,
+        ClipboardClear = 1041,
+        MonitorFirst = 1100,   // + Index in MenuState::monitors
+        ClipboardFirst = 1200, // + Index im Zwischenablage-Verlauf
     };
 
     Tray() = default;

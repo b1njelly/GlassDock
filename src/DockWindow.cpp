@@ -85,6 +85,10 @@ bool DockWindow::Create(HINSTANCE instance, BackdropMode preferredBackdrop)
         Log(L"Genie-Fenster konnte nicht erstellt werden: %lu", GetLastError());
     if (!menu_.Create(instance_, preferredBackdrop))
         Log(L"Menü-Fenster konnte nicht erstellt werden: %lu", GetLastError());
+    if (!settingsWindow_.Create(instance_, preferredBackdrop,
+                                {[this] { return BuildSettingsState(); },
+                                 [this](SettingId id, int value, bool commit) { OnSettingChanged(id, value, commit); }}))
+        Log(L"Einstellungsfenster konnte nicht erstellt werden: %lu", GetLastError());
     if (!preview_.Create(
             instance_, preferredBackdrop, [this](HWND h) { OnPreviewActivate(h); }, [this] { OnPreviewLeave(); }))
         Log(L"Vorschau-Fenster konnte nicht erstellt werden: %lu", GetLastError());
@@ -414,6 +418,13 @@ LRESULT DockWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
             HandleWidgetClick(widget, true);
             return 0;
         }
+        if (widget.kind != WidgetHit::None)
+        {
+            POINT pt{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+            ClientToScreen(hwnd_, &pt);
+            ShowWidgetMenu(widget.kind, pt);
+            return 0;
+        }
         const int hit = widget.kind == WidgetHit::None ? HitAt(lParam) : -1;
         if (hit == DockView::kHitStart)
         {
@@ -467,6 +478,28 @@ LRESULT DockWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
     case WM_TIMER:
         if (wParam == kClockTimer)
             UpdateClock();
+        else if (wParam == kClaudeExpiryTimer)
+            OnClaudeChanged();
+        else if (wParam == kClaudeSpinTimer)
+        {
+            claudeSpin_ = std::fmod(claudeSpin_ + 0.22f, 6.2831853f);
+            widgets_.SetClaudeSpin(claudeSpin_);
+            RequestFrame();
+        }
+        else if (wParam == kSysMonTimer)
+            SampleSystem();
+        return 0;
+
+    case ClaudeService::kChangedMessage:
+        OnClaudeChanged();
+        return 0;
+
+    case WM_CLIPBOARDUPDATE:
+        if (clipboard_.OnUpdate())
+        {
+            widgets_.SetClipboardCount(clipboard_.Entries().size());
+            RequestFrame();
+        }
         return 0;
 
     case WM_TIMECHANGE:
@@ -549,6 +582,9 @@ LRESULT DockWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
         UpdateReveal();
         return 0;
 
+    case kOpenSettingsMessage:
+        OpenSettings(SettingsWindow::Page::Widgets);
+        return 0;
     case kAppBarMessage:
         // Explorer meldet: Vollbild-App erscheint/verschwindet bzw. Appbars haben sich verschoben
         if (wParam == ABN_FULLSCREENAPP)
@@ -594,6 +630,11 @@ LRESULT DockWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
         StopWatchingForeground();
         genie_.Cancel();
         KillTimer(hwnd_, kClockTimer);
+        KillTimer(hwnd_, kClaudeExpiryTimer);
+        KillTimer(hwnd_, kClaudeSpinTimer);
+        KillTimer(hwnd_, kSysMonTimer);
+        claude_.Stop();
+        clipboard_.Stop();
         media_.Stop();
         status_.Stop();
         tracker_.Stop();
@@ -837,6 +878,7 @@ void DockWindow::ShowWindows()
     SetRectEmpty(&regionRect_);
     blur_.Show();
     SetWindowPos(hwnd_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    UpdateWidgetTimers();
     RequestFrame();
 }
 
@@ -848,6 +890,7 @@ void DockWindow::HideWindows()
     windowsShown_ = false;
     ShowWindow(hwnd_, SW_HIDE);
     blur_.Hide();
+    UpdateWidgetTimers();
 }
 
 void DockWindow::RefreshHoverFromCursor()
@@ -1017,6 +1060,8 @@ void DockWindow::ApplyDockSettings()
     view_.SetHillMode(dock_.hoverHill);
     view_.SetShowStart(dock_.showStart);
     widgets_.SetMetrics(view_.GetMetrics());
+    widgets_.SetToggles(dock_.widgets);
+    ApplyWidgetServices();
     genie_.SetDurations(dock_.genieMinimizeMs, dock_.genieRestoreMs);
 
     if (dock_.hideTaskbar && !taskbar_.IsHiding())
@@ -1028,6 +1073,7 @@ void DockWindow::ApplyDockSettings()
     RefreshHoverFromCursor();
     UpdateReveal();
     RequestFrame();
+    settingsWindow_.Refresh();
 }
 
 MenuState DockWindow::BuildMenuState() const
@@ -1068,66 +1114,200 @@ UINT DockWindow::ShowGlassMenu(const std::vector<GlassMenuItem>& items, POINT an
 
 void DockWindow::ShowDockMenu(POINT point)
 {
-    const MenuState state = BuildMenuState();
+    ShowDockMenuPage(point, MenuPage::Main);
+}
+
+void DockWindow::ShowDockMenuPage(POINT point, MenuPage page)
+{
     using C = Tray::Command;
     const auto id = [](C c) { return static_cast<UINT>(c); };
 
-    std::vector<GlassMenuItem> items;
-    const auto add = [&](C c, const wchar_t* text, bool checkable = false, bool checked = false) {
-        GlassMenuItem item;
-        item.id = id(c);
-        item.text = text;
-        item.checkable = checkable;
-        item.checked = checked;
-        items.push_back(std::move(item));
-    };
-    const auto separator = [&] {
-        GlassMenuItem item;
-        item.separator = true;
-        items.push_back(std::move(item));
-    };
-    add(C::TaskManager, L"Task-Manager");
-    separator();
-    add(C::ToggleTaskbar, state.taskbarHidden ? L"Windows-Taskleiste wiederherstellen" : L"Windows-Taskleiste ausblenden");
-    add(C::ToggleAutoHide, L"Dock automatisch ausblenden", true, state.autoHide);
-    add(C::ToggleStartButton, L"Start-Knopf anzeigen", true, state.startButton);
-    add(C::ToggleAutostart, L"Mit Windows starten", true, state.autostart);
-    if (state.monitors.size() > 1)
+    if (!renderer_.Context())
     {
-        separator();
-        for (std::size_t i = 0; i < state.monitors.size(); ++i)
-        {
-            GlassMenuItem item;
-            item.id = id(C::MonitorFirst) + static_cast<UINT>(i);
-            item.text = state.monitors[i];
-            item.checkable = true;
-            item.checked = static_cast<int>(i) == state.selectedMonitor;
-            items.push_back(std::move(item));
-        }
-    }
-    separator();
-    add(C::EditSettings, L"Einstellungen bearbeiten");
-    add(C::ReloadSettings, L"Einstellungen neu laden");
-    separator();
-    add(C::Exit, L"GlassDock beenden");
-    items.back().danger = true;
-
-    Tray::Command command = C::None;
-    if (renderer_.Context())
-    {
-        // Über der Leiste aufklappen, nicht in sie hinein
-        POINT anchor = point;
-        const LONG barTop = overlayRect_.top + ToPx(lastLayout_.barTop, Scale()) - ToPx(4.0f, Scale());
-        anchor.y = std::min(anchor.y, barTop);
-        command = static_cast<C>(ShowGlassMenu(items, anchor));
-    }
-    else
-    {
+        // Notfall: Windows-Menü (nur Hauptseite)
         menuOpen_ = true;
-        command = tray_.ShowMenu(point, state); // Notfall: Windows-Menü
+        const C command = tray_.ShowMenu(point, BuildMenuState());
         menuOpen_ = false;
+        HandleMenuCommand(command);
+        RefreshHoverFromCursor();
+        UpdateReveal();
+        return;
     }
-    HandleMenuCommand(command);
+
+    // Über der Leiste aufklappen, nicht in sie hinein
+    POINT anchor = point;
+    const LONG barTop = overlayRect_.top + ToPx(lastLayout_.barTop, Scale()) - ToPx(4.0f, Scale());
+    anchor.y = std::min(anchor.y, barTop);
+
+    // Seiten bleiben nach einem Häkchen offen, damit man mehrere Dinge umstellen kann
+    for (;;)
+    {
+        const MenuState state = BuildMenuState();
+        std::vector<GlassMenuItem> items;
+        const auto add = [&](C c, const wchar_t* text, bool checkable = false, bool checked = false) {
+            GlassMenuItem item;
+            item.id = id(c);
+            item.text = text;
+            item.checkable = checkable;
+            item.checked = checked;
+            items.push_back(std::move(item));
+        };
+        const auto header = [&](const wchar_t* text) {
+            GlassMenuItem item;
+            item.header = true;
+            item.text = text;
+            items.push_back(std::move(item));
+        };
+        const auto separator = [&] {
+            GlassMenuItem item;
+            item.separator = true;
+            items.push_back(std::move(item));
+        };
+
+        if (page == MenuPage::Main)
+        {
+            add(C::TaskManager, L"Task-Manager");
+            separator();
+            add(C::PageWidgets, L"Widgets anpassen  ›");
+            add(C::OpenSettings, L"Einstellungen …");
+            separator();
+            add(C::ToggleTaskbar, state.taskbarHidden ? L"Windows-Taskleiste wiederherstellen" : L"Windows-Taskleiste ausblenden");
+            add(C::ToggleAutostart, L"Mit Windows starten", true, state.autostart);
+            if (state.monitors.size() > 1)
+            {
+                separator();
+                for (std::size_t i = 0; i < state.monitors.size(); ++i)
+                {
+                    GlassMenuItem item;
+                    item.id = id(C::MonitorFirst) + static_cast<UINT>(i);
+                    item.text = state.monitors[i];
+                    item.checkable = true;
+                    item.checked = static_cast<int>(i) == state.selectedMonitor;
+                    items.push_back(std::move(item));
+                }
+            }
+            separator();
+            add(C::Exit, L"GlassDock beenden");
+            items.back().danger = true;
+        }
+        else if (page == MenuPage::Widgets)
+        {
+            const WidgetToggles& w = dock_.widgets;
+            add(C::Back, L"‹  Zurück");
+            separator();
+            header(L"Im Dock anzeigen");
+            add(C::WidgetClaude, L"Claude-Status", true, w.claude);
+            add(C::WidgetMedia, L"Musik", true, w.media);
+            add(C::WidgetSysMon, L"Systemmonitor (CPU / RAM)", true, w.sysmon);
+            add(C::WidgetClipboard, L"Zwischenablage-Verlauf", true, w.clipboard);
+            add(C::WidgetStatus, L"WLAN, Lautstärke, Akku", true, w.status);
+            add(C::WidgetClock, L"Uhr", true, w.clock);
+            add(C::WidgetTray, L"Infobereich (Tray-Symbole)", true, w.tray);
+            separator();
+            add(C::OpenSettings, L"Alle Einstellungen …");
+        }
+
+        const C command = static_cast<C>(ShowGlassMenu(items, anchor));
+        if (command == C::PageWidgets)
+        {
+            page = MenuPage::Widgets;
+            continue;
+        }
+        if (command == C::Back)
+        {
+            page = MenuPage::Main;
+            continue;
+        }
+        HandleMenuCommand(command);
+        // Auf den Unterseiten nach einer Änderung offen bleiben (Dock hat sich evtl. verschoben)
+        if (page != MenuPage::Main && command != C::None && command != C::OpenSettings)
+        {
+            RenderFrame();
+            const LONG top = overlayRect_.top + ToPx(lastLayout_.barTop, Scale()) - ToPx(4.0f, Scale());
+            anchor.y = std::min(point.y, top);
+            continue;
+        }
+        break;
+    }
+    RefreshHoverFromCursor();
+    UpdateReveal();
+}
+
+void DockWindow::ShowWidgetMenu(WidgetHit kind, POINT point)
+{
+    using C = Tray::Command;
+    const wchar_t* name = L"Widget";
+    switch (kind)
+    {
+    case WidgetHit::TrayToggle: name = L"Infobereich"; break;
+    case WidgetHit::MediaInfo:
+    case WidgetHit::MediaPrevious:
+    case WidgetHit::MediaPlayPause:
+    case WidgetHit::MediaNext: name = L"Musik"; break;
+    case WidgetHit::Status: name = L"Status"; break;
+    case WidgetHit::Clock: name = L"Uhr"; break;
+    case WidgetHit::Claude: name = L"Claude-Status"; break;
+    case WidgetHit::SysMon: name = L"Systemmonitor"; break;
+    case WidgetHit::Clipboard: name = L"Zwischenablage"; break;
+    default: break;
+    }
+
+    std::vector<GlassMenuItem> items;
+    GlassMenuItem hide;
+    hide.id = static_cast<UINT>(C::HideWidget);
+    hide.text = std::wstring(name) + L" ausblenden";
+    items.push_back(std::move(hide));
+    if (kind == WidgetHit::Clipboard && !clipboard_.Entries().empty())
+    {
+        GlassMenuItem clear;
+        clear.id = static_cast<UINT>(C::ClipboardClear);
+        clear.text = L"Verlauf leeren";
+        items.push_back(std::move(clear));
+    }
+    GlassMenuItem line;
+    line.separator = true;
+    items.push_back(std::move(line));
+    GlassMenuItem customize;
+    customize.id = static_cast<UINT>(C::PageWidgets);
+    customize.text = L"Widgets anpassen  ›";
+    items.push_back(std::move(customize));
+
+    POINT anchor = point;
+    const LONG barTop = overlayRect_.top + ToPx(lastLayout_.barTop, Scale()) - ToPx(4.0f, Scale());
+    anchor.y = std::min(anchor.y, barTop);
+    const C command = static_cast<C>(ShowGlassMenu(items, anchor));
+
+    if (command == C::PageWidgets)
+    {
+        ShowDockMenuPage(point, MenuPage::Widgets);
+        return;
+    }
+    if (command == C::ClipboardClear)
+    {
+        clipboard_.Clear();
+        widgets_.SetClipboardCount(0);
+        RequestFrame();
+    }
+    else if (command == C::HideWidget)
+    {
+        WidgetToggles& w = dock_.widgets;
+        switch (kind)
+        {
+        case WidgetHit::TrayToggle: w.tray = false; break;
+        case WidgetHit::MediaInfo:
+        case WidgetHit::MediaPrevious:
+        case WidgetHit::MediaPlayPause:
+        case WidgetHit::MediaNext: w.media = false; break;
+        case WidgetHit::Status: w.status = false; break;
+        case WidgetHit::Clock: w.clock = false; break;
+        case WidgetHit::Claude: w.claude = false; break;
+        case WidgetHit::SysMon: w.sysmon = false; break;
+        case WidgetHit::Clipboard: w.clipboard = false; break;
+        default: break;
+        }
+        settings_.SaveWidgets(w);
+        ApplyDockSettings();
+    }
     RefreshHoverFromCursor();
     UpdateReveal();
 }
@@ -1184,6 +1364,155 @@ void DockWindow::HandleMenuCommand(Tray::Command command)
     case Tray::Command::ToggleAutostart:
         if (!Settings::SetAutostart(!Settings::IsAutostartEnabled()))
             Log(L"Autostart konnte nicht geändert werden");
+        break;
+
+    // Widgets ein/aus
+    case Tray::Command::WidgetTray:
+    case Tray::Command::WidgetMedia:
+    case Tray::Command::WidgetClaude:
+    case Tray::Command::WidgetSysMon:
+    case Tray::Command::WidgetClipboard:
+    case Tray::Command::WidgetStatus:
+    case Tray::Command::WidgetClock:
+    {
+        WidgetToggles& w = dock_.widgets;
+        bool* flag = nullptr;
+        switch (command)
+        {
+        case Tray::Command::WidgetTray: flag = &w.tray; break;
+        case Tray::Command::WidgetMedia: flag = &w.media; break;
+        case Tray::Command::WidgetClaude: flag = &w.claude; break;
+        case Tray::Command::WidgetSysMon: flag = &w.sysmon; break;
+        case Tray::Command::WidgetClipboard: flag = &w.clipboard; break;
+        case Tray::Command::WidgetStatus: flag = &w.status; break;
+        default: flag = &w.clock; break;
+        }
+        *flag = !*flag;
+        settings_.SaveWidgets(w);
+        ApplyDockSettings();
+        break;
+    }
+
+    case Tray::Command::OpenSettings:
+        OpenSettings(SettingsWindow::Page::Widgets);
+        break;
+    default:
+        break;
+    }
+}
+
+void DockWindow::OpenSettings(SettingsWindow::Page page)
+{
+    if (!renderer_.Context() || !renderer_.Device() || !renderer_.Composition())
+        return;
+    HidePreview();
+    const POINT anchor{(overlayRect_.left + overlayRect_.right) / 2, overlayRect_.top};
+    settingsWindow_.Open(page, anchor, dpi_, dark_, renderer_.Context(), renderer_.Device(), renderer_.Composition());
+}
+
+SettingsState DockWindow::BuildSettingsState() const
+{
+    const MenuState menu = BuildMenuState();
+    SettingsState state;
+    state.dock = dock_;
+    state.autostart = menu.autostart;
+    state.taskbarHidden = menu.taskbarHidden;
+    state.monitors = menu.monitors;
+    state.selectedMonitor = menu.selectedMonitor;
+    return state;
+}
+
+void DockWindow::OnSettingChanged(SettingId id, int value, bool commit)
+{
+    using C = Tray::Command;
+    DockSettings& d = dock_;
+    const bool on = value != 0;
+    bool* widget = nullptr;
+    switch (id)
+    {
+    case SettingId::WidgetClaude: widget = &d.widgets.claude; break;
+    case SettingId::WidgetMedia: widget = &d.widgets.media; break;
+    case SettingId::WidgetSysMon: widget = &d.widgets.sysmon; break;
+    case SettingId::WidgetClipboard: widget = &d.widgets.clipboard; break;
+    case SettingId::WidgetStatus: widget = &d.widgets.status; break;
+    case SettingId::WidgetClock: widget = &d.widgets.clock; break;
+    case SettingId::WidgetTray: widget = &d.widgets.tray; break;
+    default: break;
+    }
+    if (widget)
+    {
+        *widget = on;
+        settings_.SaveWidgets(d.widgets);
+        ApplyDockSettings();
+        return;
+    }
+
+    switch (id)
+    {
+    case SettingId::IconSize:
+    {
+        // Vergrößerung behält ihr Verhältnis (Standard 36 -> 50)
+        const int percent = d.iconSize > 0 ? std::clamp(static_cast<int>(std::lround(d.maxIconSize * 100.0 / d.iconSize)), 100, 200)
+                                           : 139;
+        d.iconSize = value;
+        d.maxIconSize = std::max(value, static_cast<int>(std::lround(value * percent / 100.0)));
+        ApplyDockSettings();
+        if (commit)
+        {
+            settings_.SaveInt(L"IconSize", d.iconSize);
+            settings_.SaveInt(L"MaxIconSize", d.maxIconSize);
+        }
+        break;
+    }
+    case SettingId::Magnify:
+        d.maxIconSize = std::max(d.iconSize, static_cast<int>(std::lround(d.iconSize * value / 100.0)));
+        ApplyDockSettings();
+        if (commit)
+            settings_.SaveInt(L"MaxIconSize", d.maxIconSize);
+        break;
+    case SettingId::HoverMode:
+        d.hoverHill = value == 0;
+        settings_.SaveFlag(L"HoverHill", d.hoverHill);
+        ApplyDockSettings();
+        break;
+    case SettingId::GenieSpeed:
+        d.genieMinimizeMs = value;
+        d.genieRestoreMs = static_cast<int>(std::lround(value * 1.08));
+        genie_.SetDurations(d.genieMinimizeMs, d.genieRestoreMs);
+        if (commit)
+        {
+            settings_.SaveInt(L"GenieMinimizeMs", d.genieMinimizeMs);
+            settings_.SaveInt(L"GenieRestoreMs", d.genieRestoreMs);
+        }
+        break;
+    case SettingId::AutoHide:
+        if (on != d.autoHide)
+            HandleMenuCommand(C::ToggleAutoHide);
+        break;
+    case SettingId::StartButton:
+        if (on != d.showStart)
+            HandleMenuCommand(C::ToggleStartButton);
+        break;
+    case SettingId::HideTaskbar:
+        if (on != taskbar_.IsHiding())
+            HandleMenuCommand(C::ToggleTaskbar);
+        break;
+    case SettingId::Autostart:
+        if (on != Settings::IsAutostartEnabled())
+            HandleMenuCommand(C::ToggleAutostart);
+        break;
+    case SettingId::Monitor:
+        if (value >= 0)
+            HandleMenuCommand(static_cast<C>(static_cast<UINT>(C::MonitorFirst) + static_cast<UINT>(value)));
+        break;
+    case SettingId::OpenIni:
+        HandleMenuCommand(C::EditSettings);
+        break;
+    case SettingId::ReloadIni:
+        HandleMenuCommand(C::ReloadSettings);
+        break;
+    case SettingId::Exit:
+        HandleMenuCommand(C::Exit);
         break;
     default:
         break;
@@ -1355,6 +1684,7 @@ void DockWindow::ApplyTheme()
         return;
     dark_ = dark;
     blur_.UpdateTheme(dark_);
+    settingsWindow_.SetDark(dark_);
     RequestFrame();
 }
 
@@ -1487,8 +1817,237 @@ void DockWindow::HandleWidgetClick(const WidgetHitResult& hit, bool right)
     case WidgetHit::Clock:
         SendWinKey('N'); // Mitteilungen + Kalender
         break;
+    case WidgetHit::Claude:
+        ActivateClaudeApp();
+        break;
+    case WidgetHit::SysMon:
+        ShellExecuteW(hwnd_, nullptr, L"taskmgr.exe", nullptr, nullptr, SW_SHOWNORMAL);
+        break;
+    case WidgetHit::Clipboard:
+        ShowClipboardMenu();
+        break;
     default:
         break;
+    }
+}
+
+void DockWindow::ApplyWidgetServices()
+{
+    if (!hwnd_)
+        return;
+    const WidgetToggles& w = dock_.widgets;
+
+    if (w.claude)
+    {
+        claude_.Start(hwnd_); // startet neu, falls schon aktiv
+        OnClaudeChanged();
+    }
+    else
+    {
+        claude_.Stop();
+        KillTimer(hwnd_, kClaudeExpiryTimer);
+    }
+
+    if (w.clipboard && !clipboard_.Running())
+    {
+        if (!clipboard_.Start(hwnd_))
+            Log(L"AddClipboardFormatListener fehlgeschlagen: %lu", GetLastError());
+    }
+    else if (!w.clipboard && clipboard_.Running())
+    {
+        clipboard_.Stop(); // Verlauf wird dabei gelöscht
+    }
+    widgets_.SetClipboardCount(clipboard_.Entries().size());
+
+    if (w.sysmon)
+        SampleSystem();
+    UpdateWidgetTimers();
+    OnWidgetsChanged();
+}
+
+void DockWindow::OnClaudeChanged()
+{
+    if (!dock_.widgets.claude)
+        return;
+    UINT nextMs = 0;
+    const ClaudeInfo info = claude_.Read(nextMs);
+    // Läuft ein Zustand von selbst ab (z. B. "fertig" nach 20 min), dann genau dann neu lesen
+    if (nextMs > 0)
+        SetTimer(hwnd_, kClaudeExpiryTimer, nextMs, nullptr);
+    else
+        KillTimer(hwnd_, kClaudeExpiryTimer);
+    if (info == widgets_.Claude())
+        return;
+    widgets_.SetClaude(info);
+    UpdateWidgetTimers();
+    RequestFrame();
+}
+
+void DockWindow::UpdateWidgetTimers()
+{
+    if (!hwnd_)
+        return;
+    const bool visible = windowsShown_ && !fullscreen_;
+
+    const bool wantSys = visible && dock_.widgets.sysmon;
+    if (wantSys != sysTimerOn_)
+    {
+        sysTimerOn_ = wantSys;
+        if (wantSys)
+        {
+            SampleSystem(); // sofort aktuelle Werte statt der von vor dem Ausblenden
+            SetTimer(hwnd_, kSysMonTimer, SystemMonitor::kIntervalMs, nullptr);
+        }
+        else
+        {
+            KillTimer(hwnd_, kSysMonTimer);
+        }
+    }
+
+    const bool wantSpin = visible && dock_.widgets.claude && widgets_.Claude().state == ClaudeInfo::State::Working;
+    if (wantSpin != spinTimerOn_)
+    {
+        spinTimerOn_ = wantSpin;
+        if (wantSpin)
+            SetTimer(hwnd_, kClaudeSpinTimer, kClaudeSpinMs, nullptr);
+        else
+            KillTimer(hwnd_, kClaudeSpinTimer);
+    }
+}
+
+void DockWindow::SampleSystem()
+{
+    const SysInfo info = sysmon_.Sample();
+    widgets_.SetSysInfo(info);
+    RequestFrame();
+}
+
+void DockWindow::ActivateClaudeApp()
+{
+    // "Fertig" ist gesehen
+    if (widgets_.Claude().state == ClaudeInfo::State::Done)
+        claude_.Acknowledge();
+
+    // Fenster der Claude-App (claude.exe) suchen und nach vorne holen
+    struct Search
+    {
+        HWND found = nullptr;
+    } search;
+    EnumWindows(
+        [](HWND hwnd, LPARAM param) -> BOOL {
+            if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GW_OWNER) ||
+                (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW))
+                return TRUE;
+            DWORD pid = 0;
+            GetWindowThreadProcessId(hwnd, &pid);
+            const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+            if (!process)
+                return TRUE;
+            wchar_t path[MAX_PATH];
+            DWORD size = ARRAYSIZE(path);
+            const bool ok = QueryFullProcessImageNameW(process, 0, path, &size) != FALSE;
+            CloseHandle(process);
+            if (!ok)
+                return TRUE;
+            const wchar_t* name = wcsrchr(path, L'\\');
+            name = name ? name + 1 : path;
+            if (CompareStringOrdinal(name, -1, L"claude.exe", -1, TRUE) != CSTR_EQUAL)
+                return TRUE;
+            reinterpret_cast<Search*>(param)->found = hwnd;
+            return FALSE;
+        },
+        reinterpret_cast<LPARAM>(&search));
+
+    if (!search.found)
+        return;
+    // Mit Genie-Effekt, wenn das Fenster minimiert im Dock liegt
+    for (const DockItem& item : model_.Items())
+    {
+        if (std::any_of(item.windows.begin(), item.windows.end(),
+                        [&](const TrackedWindow& w) { return w.hwnd == search.found; }))
+        {
+            ActivateWindowAnimated(item, search.found);
+            return;
+        }
+    }
+    ActivateWindow(search.found);
+}
+
+void DockWindow::ShowClipboardMenu()
+{
+    // Das Fenster, in das eingefügt werden soll (das Dock selbst wird nie aktiv), und darin das
+    // Eingabefeld mit dem Fokus: das Menü aktiviert sich selbst, danach landet der Fokus sonst
+    // auf dem ersten Steuerelement (z. B. der Schriftart-Liste statt des Textfelds)
+    const HWND target = GetForegroundWindow();
+    const DWORD targetThread = target ? GetWindowThreadProcessId(target, nullptr) : 0;
+    GUITHREADINFO gti{};
+    gti.cbSize = sizeof(gti);
+    const HWND targetFocus = targetThread && GetGUIThreadInfo(targetThread, &gti) ? gti.hwndFocus : nullptr;
+
+    const auto& entries = clipboard_.Entries();
+    std::vector<GlassMenuItem> items;
+    GlassMenuItem header;
+    header.header = true;
+    header.text = entries.empty() ? L"Noch nichts kopiert" : L"Zwischenablage – Klick fügt ein";
+    items.push_back(std::move(header));
+    for (std::size_t i = 0; i < entries.size(); ++i)
+    {
+        GlassMenuItem item;
+        item.id = static_cast<UINT>(Tray::Command::ClipboardFirst) + static_cast<UINT>(i);
+        item.text = ClipboardHistory::Preview(entries[i]);
+        items.push_back(std::move(item));
+    }
+    if (!entries.empty())
+    {
+        GlassMenuItem line;
+        line.separator = true;
+        items.push_back(std::move(line));
+        GlassMenuItem clear;
+        clear.id = static_cast<UINT>(Tray::Command::ClipboardClear);
+        clear.text = L"Verlauf leeren";
+        items.push_back(std::move(clear));
+    }
+
+    const D2D1_RECT_F bounds = widgets_.Bounds(WidgetHit::Clipboard);
+    const float scale = Scale();
+    POINT anchor{overlayRect_.left + ToPx((bounds.left + bounds.right) / 2.0f, scale),
+                 overlayRect_.top + ToPx(bounds.top, scale) - ToPx(6.0f, scale)};
+    const UINT command = ShowGlassMenu(items, anchor);
+    RefreshHoverFromCursor();
+    UpdateReveal();
+
+    if (command == static_cast<UINT>(Tray::Command::ClipboardClear))
+    {
+        clipboard_.Clear();
+        widgets_.SetClipboardCount(0);
+        RequestFrame();
+        return;
+    }
+    const UINT first = static_cast<UINT>(Tray::Command::ClipboardFirst);
+    if (command < first || command >= first + ClipboardHistory::kMaxEntries)
+        return;
+    if (!clipboard_.Copy(command - first))
+        return;
+
+    // Zurück ins vorherige Fenster und dort einfügen (Strg+V)
+    if (target && IsWindow(target) && target != hwnd_)
+    {
+        SetForegroundWindow(target);
+        if (targetFocus && IsWindow(targetFocus) && AttachThreadInput(GetCurrentThreadId(), targetThread, TRUE))
+        {
+            SetFocus(targetFocus);
+            AttachThreadInput(GetCurrentThreadId(), targetThread, FALSE);
+        }
+        INPUT inputs[4]{};
+        for (INPUT& in : inputs)
+            in.type = INPUT_KEYBOARD;
+        inputs[0].ki.wVk = VK_CONTROL;
+        inputs[1].ki.wVk = 'V';
+        inputs[2].ki.wVk = 'V';
+        inputs[2].ki.dwFlags = KEYEVENTF_KEYUP;
+        inputs[3].ki.wVk = VK_CONTROL;
+        inputs[3].ki.dwFlags = KEYEVENTF_KEYUP;
+        SendInput(4, inputs, sizeof(INPUT));
     }
 }
 

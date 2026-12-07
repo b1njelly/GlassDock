@@ -12,6 +12,7 @@ namespace gd {
 namespace {
 constexpr wchar_t kPinnedSection[] = L"Pinned";
 constexpr wchar_t kSection[] = L"Dock";
+constexpr wchar_t kWidgetsSection[] = L"Widgets";
 constexpr int kMaxPinned = 64;
 
 std::wstring ItemSection(int index) { return L"Pinned." + std::to_wstring(index); }
@@ -48,16 +49,27 @@ DockSettings Settings::LoadDock() const
     if (path_.empty())
         return result;
 
-    const auto readOrInit = [&](const wchar_t* key, int fallback) {
+    const auto readOrInitIn = [&](const wchar_t* section, const wchar_t* key, int fallback) {
         constexpr UINT kMissing = 0xFFFFFFFFu;
-        const UINT value = GetPrivateProfileIntW(kSection, key, static_cast<INT>(kMissing), path_.c_str());
+        const UINT value = GetPrivateProfileIntW(section, key, static_cast<INT>(kMissing), path_.c_str());
         if (value == kMissing)
         {
-            Write(kSection, key, std::to_wstring(fallback));
+            Write(section, key, std::to_wstring(fallback));
             return fallback;
         }
         return static_cast<int>(value);
     };
+    const auto readOrInit = [&](const wchar_t* key, int fallback) { return readOrInitIn(kSection, key, fallback); };
+    const auto widget = [&](const wchar_t* key, bool fallback) {
+        return readOrInitIn(kWidgetsSection, key, fallback ? 1 : 0) != 0;
+    };
+    result.widgets.tray = widget(L"Tray", result.widgets.tray);
+    result.widgets.media = widget(L"Media", result.widgets.media);
+    result.widgets.claude = widget(L"Claude", result.widgets.claude);
+    result.widgets.sysmon = widget(L"SystemMonitor", result.widgets.sysmon);
+    result.widgets.clipboard = widget(L"Clipboard", result.widgets.clipboard);
+    result.widgets.status = widget(L"Status", result.widgets.status);
+    result.widgets.clock = widget(L"Clock", result.widgets.clock);
 
     result.iconSize = readOrInit(L"IconSize", result.iconSize);
     result.maxIconSize = readOrInit(L"MaxIconSize", result.maxIconSize);
@@ -76,6 +88,26 @@ void Settings::SaveFlag(const wchar_t* key, bool value) const
 {
     if (!path_.empty())
         Write(kSection, key, value ? L"1" : L"0");
+}
+
+void Settings::SaveInt(const wchar_t* key, int value) const
+{
+    if (!path_.empty())
+        Write(kSection, key, std::to_wstring(value));
+}
+
+void Settings::SaveWidgets(const WidgetToggles& w) const
+{
+    if (path_.empty())
+        return;
+    const auto put = [&](const wchar_t* key, bool value) { Write(kWidgetsSection, key, value ? L"1" : L"0"); };
+    put(L"Tray", w.tray);
+    put(L"Media", w.media);
+    put(L"Claude", w.claude);
+    put(L"SystemMonitor", w.sysmon);
+    put(L"Clipboard", w.clipboard);
+    put(L"Status", w.status);
+    put(L"Clock", w.clock);
 }
 
 void Settings::SaveMonitor(const std::wstring& device) const

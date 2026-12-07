@@ -1,8 +1,11 @@
 #pragma once
 
+#include "ClaudeService.h"
 #include "Layout.h"
 #include "MediaService.h"
+#include "Settings.h"
 #include "StatusService.h"
+#include "SystemMonitor.h"
 #include "TrayHost.h"
 
 #include <d2d1_1.h>
@@ -34,6 +37,9 @@ enum class WidgetHit
     MediaNext,
     Status,
     Clock,
+    Claude,
+    SysMon,
+    Clipboard,
 };
 
 struct WidgetHitResult
@@ -60,6 +66,13 @@ public:
     void SetMedia(MediaInfo media);
     void SetTray(const std::vector<TrayIcon>& icons, bool available);
     void SetTrayExpanded(bool expanded);
+    void SetToggles(const WidgetToggles& toggles);
+    void SetClaude(const ClaudeInfo& claude);
+    void SetSysInfo(const SysInfo& sys);
+    void SetClipboardCount(std::size_t count);
+    // Drehung des Claude-Symbols, solange Claude arbeitet (Radiant)
+    void SetClaudeSpin(float angle) { claudeSpin_ = angle; }
+    [[nodiscard]] const ClaudeInfo& Claude() const { return claude_; }
     [[nodiscard]] bool TrayExpanded() const { return trayExpanded_; }
     [[nodiscard]] const MediaInfo& Media() const { return media_; }
 
@@ -108,6 +121,11 @@ private:
     void DrawBattery(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const D2D1_RECT_F& rect) const;
     void DrawMedia(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush);
     void DrawTray(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush);
+    void DrawClaude(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush);
+    void DrawSysMon(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush);
+    void DrawClipboard(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush);
+    void DrawStatus(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush);
+    void DrawClock(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush);
     [[nodiscard]] bool IsHovered(WidgetHit kind, std::uint64_t trayId = 0) const;
 
     Metrics metrics_;
@@ -122,12 +140,23 @@ private:
     bool trayAvailable_ = false;
     bool trayExpanded_ = false;
     WidgetHitResult hover_;
+    WidgetToggles toggles_;
+    ClaudeInfo claude_;
+    SysInfo sys_;
+    std::size_t clipboardCount_ = 0;
+    float claudeSpin_ = 0.0f;
 
     // Gemessene Breiten
     float trayWidth_ = 0.0f;
     float mediaWidth_ = 0.0f;
     float statusWidth_ = 0.0f;
     float clockWidth_ = 0.0f;
+    float claudeWidth_ = 0.0f;
+    float claudeTextWidth_ = 0.0f;
+    float sysWidth_ = 0.0f;
+    float sysLabelWidth_ = 0.0f;
+    float sysValueWidth_ = 0.0f;
+    float clipWidth_ = 0.0f;
     float totalWidth_ = 0.0f;
     float percentWidth_ = 0.0f;
 
@@ -141,6 +170,10 @@ private:
     D2D1_RECT_F nextRect_{};
     D2D1_RECT_F statusRect_{};
     D2D1_RECT_F clockRect_{};
+    float pillTop_ = 0.0f;
+    D2D1_RECT_F claudeRect_{};
+    D2D1_RECT_F sysRect_{};
+    D2D1_RECT_F clipRect_{};
 
     // DirectWrite (geräteunabhängig)
     ComPtr<IDWriteFactory> dwrite_;
@@ -156,6 +189,7 @@ private:
     // Geräteabhängig
     ComPtr<ID2D1Bitmap1> cover_;
     std::uint64_t coverId_ = 0;
+    ComPtr<ID2D1StrokeStyle> roundStroke_;
     std::unordered_map<std::uint64_t, TrayBitmap> trayBitmaps_;
 };
 

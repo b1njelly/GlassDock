@@ -1,3 +1,4 @@
+#include "ClaudeService.h"
 #include "DockWindow.h"
 #include "Genie.h"
 #include "Settings.h"
@@ -101,6 +102,9 @@ int WINAPI wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE, _In_ PWSTR cmdL
     {
         if (const wchar_t* watchdog = wcsstr(cmdLine, L"--watchdog "))
             return RunWatchdog(watchdog + 11);
+        // Aufruf aus einem Claude-Code-Hook: Status fürs Claude-Widget schreiben, kein Dock starten
+        if (wcsstr(cmdLine, L"--claude-hook"))
+            return gd::ClaudeService::RunHook();
         // Notfall (restore-taskbar.bat): ursprünglichen Taskleisten-Zustand wiederherstellen
         if (wcsstr(cmdLine, L"--restore-taskbar"))
         {
@@ -112,8 +116,22 @@ int WINAPI wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE, _In_ PWSTR cmdL
     // Single-Instance: zweiter Start beendet sich sofort
     gd::UniqueHandle mutex(CreateMutexW(nullptr, FALSE, L"Local\\GlassDock.SingleInstance"));
     const DWORD mutexError = GetLastError();
+    const bool openSettings = cmdLine && wcsstr(cmdLine, L"--settings");
     if (!mutex || mutexError == ERROR_ALREADY_EXISTS)
+    {
+        // --settings: Einstellungsfenster des laufenden Docks öffnen
+        if (openSettings)
+        {
+            if (const HWND dock = FindWindowW(gd::DockWindow::kWindowClassName, nullptr))
+            {
+                DWORD pid = 0;
+                GetWindowThreadProcessId(dock, &pid);
+                AllowSetForegroundWindow(pid);
+                PostMessageW(dock, gd::DockWindow::kOpenSettingsMessage, 0, 0);
+            }
+        }
         return 0;
+    }
 
     InstallCrashHandlers();
     StartWatchdog();
@@ -145,7 +163,11 @@ int WINAPI wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE, _In_ PWSTR cmdL
     {
         gd::DockWindow dock;
         if (dock.Create(instance, backdrop))
+        {
+            if (openSettings)
+                PostMessageW(FindWindowW(gd::DockWindow::kWindowClassName, nullptr), gd::DockWindow::kOpenSettingsMessage, 0, 0);
             exitCode = dock.Run();
+        }
     }
 
     OleUninitialize();

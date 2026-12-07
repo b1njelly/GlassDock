@@ -5,6 +5,19 @@
 
 namespace gd {
 
+// Welche Anzeigen rechts im Dock sichtbar sind ([Widgets] in der INI)
+struct WidgetToggles
+{
+    bool tray = true;
+    bool media = true;
+    bool claude = true;
+    bool sysmon = true;
+    bool clipboard = true;
+    bool status = true;
+    bool clock = true;
+    bool operator==(const WidgetToggles&) const = default;
+};
+
 struct DockSettings
 {
     int iconSize = 36;      // Basisgröße der Icons (DIP)
@@ -17,6 +30,7 @@ struct DockSettings
     bool autoHide = false;   // Dock nur zeigen, wenn die Maus an den unteren Rand geht
     bool showStart = true;   // Startmenü-Knopf links im Dock
     std::wstring monitor;    // Gerätename (\\.\DISPLAY2); leer = primärer Monitor
+    WidgetToggles widgets;
 };
 
 struct PinnedApp
@@ -40,6 +54,8 @@ public:
     // Fehlende Werte werden mit Standardwerten in die Datei geschrieben (zum Bearbeiten)
     [[nodiscard]] DockSettings LoadDock() const;
     void SaveFlag(const wchar_t* key, bool value) const;
+    void SaveInt(const wchar_t* key, int value) const;
+    void SaveWidgets(const WidgetToggles& widgets) const;
     void SaveMonitor(const std::wstring& device) const;
     [[nodiscard]] const std::wstring& Path() const { return path_; }
 

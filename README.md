@@ -1,12 +1,8 @@
 # GlassDock
 
-> **🚀 Big update coming tomorrow!** New Claude status widget, CPU & RAM monitor, clipboard history and customization with a right-click. [Read the announcement →](https://github.com/b1njelly/GlassDock/issues/1)
-
-[![GlassDock – coming tomorrow](docs/teaser.png)](https://github.com/b1njelly/GlassDock/issues/1)
-
 A macOS-style dock for Windows 11 that replaces the Windows taskbar.
 Native C++20 with Win32, Direct2D and DirectComposition: no Electron, no .NET, no third-party libraries.
-One ~570 KB `.exe`, no installer, no admin rights, **0 % CPU when idle**.
+One ~640 KB `.exe`, no installer, no admin rights, **0 % CPU when idle**.
 
 <p align="left">
   <a href="https://ko-fi.com/b1njelly"><img alt="Support GlassDock on Ko-fi" src="https://img.shields.io/badge/Support_GlassDock-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white"></a>
@@ -65,6 +61,15 @@ Grab `GlassDock-vX.Y.Z.zip` from the [Releases](../../releases) page, unzip it a
   - drop a program (`.exe`) or shortcut on an empty spot to pin it.
 - **Reorder by drag & drop:** neighbours make room, and the order of pinned apps is saved.
 - **Widget area:** notification area (tray icons), media controls, Wi-Fi, volume, battery, clock and date.
+- **Claude widget:** shows what [Claude Code](https://claude.com/claude-code) is doing: *working…* (spinning icon), *waiting for you* (orange), *done ✓* (green). Click it to bring the Claude window forward. Needs a one-time hook setup, see [Claude widget](#claude-widget).
+- **System monitor:** CPU and RAM bars that turn orange from 70 % and red from 90 %. Click to open Task Manager. It is the only widget that samples on a timer (every 2 s, and only while the dock is visible).
+- **Clipboard history:** the last 10 copied texts, kept in memory only and never written to disk. Content that password managers mark as private is skipped. Click an entry to paste it into the window you were typing in.
+- **Settings window** in the dock's glass style (right-click the dock → **Einstellungen …**):
+  - **Widgets:** a switch for every widget.
+  - **Dock:** sliders for icon size, magnification and genie speed, hill or magnify, auto-hide, Start button.
+  - **General:** start with Windows, hide the taskbar, monitor, open or reload `settings.ini`, quit.
+  - Every change applies live while you drag; it is saved when you let go.
+- **Quick right-click tweaks:** **Widgets ›** in the dock menu turns widgets on or off, and right-clicking a widget hides just that one.
 - **Replaces the taskbar:**
   - The Windows taskbar is hidden. The dock reserves its space as an AppBar, so maximized windows do not cover it.
   - The taskbar is restored on quit, on a crash and on sign-out.
@@ -74,6 +79,7 @@ Grab `GlassDock-vX.Y.Z.zip` from the [Releases](../../releases) page, unzip it a
 ## Usage
 
 - **Start:** run `GlassDock.exe`. Only one instance runs at a time.
+- **Settings:** right-click the dock → **Einstellungen …**, or run `GlassDock.exe --settings` (also works as a shortcut).
 - **Tray menu** (GlassDock icon in the dock's notification area):
   - Hide / restore taskbar
   - Auto-hide dock
@@ -106,8 +112,31 @@ Settings live in `%APPDATA%\GlassDock\settings.ini`.
 | `AutoHide`        | 0       | Auto-hide the dock                                                   |
 | `StartButton`     | 1       | Show the Start button in the dock                                    |
 
+- **Widgets** are switched on and off in `[Widgets]`: `Tray`, `Media`, `Claude`, `SystemMonitor`, `Clipboard`, `Status`, `Clock` (1 = shown). The settings window changes these for you.
 - **Pinned apps** are stored in `[Pinned]` and `[Pinned.N]`.
 - **`[Taskbar]`** remembers the original taskbar state. Do not edit this section by hand.
+
+### Claude widget
+
+Claude Code reports its state to GlassDock through [hooks](https://docs.claude.com/en/docs/claude-code/hooks).
+
+1. Add the following to `%USERPROFILE%\.claude\settings.json`. Replace `C:/path/to/GlassDock.exe` with the real path, using forward slashes. If the file already has settings, merge the `"hooks"` block into it.
+
+   ```json
+   {
+     "hooks": {
+       "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "\"C:/path/to/GlassDock.exe\" --claude-hook", "timeout": 5 } ] } ],
+       "PostToolUse":      [ { "matcher": "*", "hooks": [ { "type": "command", "command": "\"C:/path/to/GlassDock.exe\" --claude-hook", "timeout": 5 } ] } ],
+       "Notification":     [ { "hooks": [ { "type": "command", "command": "\"C:/path/to/GlassDock.exe\" --claude-hook", "timeout": 5 } ] } ],
+       "Stop":             [ { "hooks": [ { "type": "command", "command": "\"C:/path/to/GlassDock.exe\" --claude-hook", "timeout": 5 } ] } ],
+       "SessionEnd":       [ { "hooks": [ { "type": "command", "command": "\"C:/path/to/GlassDock.exe\" --claude-hook", "timeout": 5 } ] } ]
+     }
+   }
+   ```
+
+2. Restart Claude.
+
+`--claude-hook` only writes a tiny state file per session to `%USERPROFILE%\.glassdock\claude\`, and the dock watches that folder without polling. It does not go in AppData on purpose: Windows redirects AppData writes from the Claude desktop app (a Store app) into its private package folder, where the dock would never see them.
 
 ## Building
 
@@ -131,19 +160,22 @@ Measured on Windows 11 build 26300, Intel Arc graphics, 2880×1800 at 200 %, Rel
 
 | Measurement                                   | Result                                                |
 |-----------------------------------------------|-------------------------------------------------------|
-| RAM idle, right after start                   | **27.8 MB**                                           |
-| RAM idle, after genie animations              | **~30 MB**                                            |
-| RAM idle, after using menus / window previews | **~32 MB** (one-time, mostly driver graphics memory)  |
+| RAM idle, 1–2 min after start (v1.1, all widgets on) | **~37 MB**                                     |
+| RAM idle, right after start (v1.0, no widgets) | 27.8 MB                                              |
+| RAM idle, after genie animations (v1.0)       | ~30 MB                                                |
+| RAM idle, after menus / window previews (v1.0) | ~32 MB (one-time, mostly driver graphics memory)     |
 | CPU idle                                      | **≈ 0 %** (15 ms in 30 s)                             |
 | CPU while the mouse moves over the dock       | ≈ 19 % of one core (2.4 % of 8 cores), 60 fps         |
 | CPU after every animation                     | back to 0 % immediately (blocking `GetMessage`)       |
 | Genie effect                                  | starts after 25–40 ms, ~2 ms per frame, 60 fps        |
-| EXE size                                      | **~570 KB**                                           |
+| EXE size                                      | **~640 KB**                                           |
 
 About 18 MB of the idle RAM is D3D11, Direct2D and the graphics driver before the dock draws anything.
+The widgets added in v1.1 raise idle RAM to about 37 MB; after a few hours Windows trims it to around 21 MB. Getting back under 30 MB is planned.
 
 ## Known limitations
 
+- **RAM:** v1.1 uses about 37 MB when idle (target was under 30 MB). The new widgets cost the extra memory; this will be optimized.
 - **Genie effect only for dock clicks.** When a window is minimized from its own title bar, the Windows animation runs instead (it still flies into the correct dock icon). Windows that cannot be captured with `PrintWindow` (some games, protected video) show up black or empty in the effect.
 - **Dropping a file onto Microsoft Paint** currently restarts Paint instead of opening the file. Other apps work.
 - The order of unpinned (only running) apps is not saved.

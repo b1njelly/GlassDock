@@ -1,6 +1,9 @@
 #pragma once
 
 #include "BlurWindow.h"
+#include "ClaudeService.h"
+#include "ClipboardHistory.h"
+#include "SystemMonitor.h"
 #include "DockModel.h"
 #include "DockView.h"
 #include "DropTarget.h"
@@ -10,6 +13,7 @@
 #include "MediaService.h"
 #include "Renderer.h"
 #include "Settings.h"
+#include "SettingsWindow.h"
 #include "StatusService.h"
 #include "TaskbarControl.h"
 #include "TrayHost.h"
@@ -35,6 +39,8 @@ namespace gd {
 class DockWindow
 {
 public:
+    static constexpr UINT kOpenSettingsMessage = WM_APP + 22; // GlassDock.exe --settings
+    static constexpr const wchar_t* kWindowClassName = L"GlassDockWindow";
     DockWindow() = default;
     ~DockWindow();
     DockWindow(const DockWindow&) = delete;
@@ -52,6 +58,10 @@ private:
     static constexpr double kSpringLoadSeconds = 1.0; // Datei auf dem Icon halten -> App nach vorne
     static constexpr std::size_t kJumpListItems = 6;  // Einträge je Sprunglisten-Kategorie
     static constexpr UINT_PTR kClockTimer = 1;
+    static constexpr UINT_PTR kClaudeExpiryTimer = 2; // ein Claude-Zustand läuft ab
+    static constexpr UINT_PTR kClaudeSpinTimer = 3;   // Symbol dreht sich, solange Claude arbeitet
+    static constexpr UINT_PTR kSysMonTimer = 4;       // CPU/RAM neu messen
+    static constexpr UINT kClaudeSpinMs = 90;
     static constexpr DWORD kPreviewHoverMs = 450; // Verweilen auf dem Icon bis zur Vorschau
 
     struct MonitorEntry
@@ -82,7 +92,16 @@ private:
     void ApplyDockSettings();
     void HandleMenuCommand(Tray::Command command);
     void ShowDockMenu(POINT point);
+    // Seiten des Dock-Menüs: Hauptseite, Widgets (alles Weitere im Einstellungsfenster)
+    enum class MenuPage { Main, Widgets };
+    void ShowDockMenuPage(POINT point, MenuPage page);
+    // Rechtsklick auf ein Widget: ausblenden / Dock anpassen
+    void ShowWidgetMenu(WidgetHit kind, POINT point);
     [[nodiscard]] MenuState BuildMenuState() const;
+    // Einstellungsfenster
+    void OpenSettings(SettingsWindow::Page page);
+    [[nodiscard]] SettingsState BuildSettingsState() const;
+    void OnSettingChanged(SettingId id, int value, bool commit);
 
     // Sichtbarkeit: Auto-Hide, Vollbild
     [[nodiscard]] bool WantVisible() const;
@@ -131,6 +150,13 @@ private:
     [[nodiscard]] WidgetHitResult WidgetHitAt(LPARAM lParam) const;
     void HandleWidgetClick(const WidgetHitResult& hit, bool right);
     void ActivateMediaApp();
+    // Neue Widgets: Dienste je nach Einstellung starten/stoppen
+    void ApplyWidgetServices();
+    void OnClaudeChanged();
+    void ActivateClaudeApp();
+    void UpdateWidgetTimers(); // Systemmonitor/Claude-Animation nur bei sichtbarem Dock
+    void SampleSystem();
+    void ShowClipboardMenu();
     void StartTrayHost();
 
     // Drag & Drop
@@ -242,8 +268,15 @@ private:
     StatusService status_;
     MediaService media_;
     TrayHost trayHost_;
+    ClaudeService claude_;
+    SystemMonitor sysmon_;
+    ClipboardHistory clipboard_;
+    bool sysTimerOn_ = false;
+    bool spinTimerOn_ = false;
+    float claudeSpin_ = 0.0f;
     Genie genie_;
     GlassMenu menu_;
+    SettingsWindow settingsWindow_;
     WindowPreview preview_;
     std::unordered_map<HWND, TaskbarState> taskbarStates_;
     bool taskbarListClaimed_ = false;
