@@ -24,6 +24,12 @@ public:
     // Liefert das Icon in sizePx×sizePx oder nullptr (dann Platzhalter zeichnen)
     ID2D1Bitmap1* Get(ID2D1DeviceContext* dc, const DockItem& item, UINT sizePx);
 
+    // Schon geladen (auch erfolglos)? Dann kommt Get ohne Festplattenzugriff aus
+    [[nodiscard]] bool Has(const DockItem& item, UINT sizePx) const
+    {
+        return entries_.contains(item.id.key + L"@" + std::to_wstring(sizePx));
+    }
+
     // Bei Device-Lost: alle Bitmaps gehören zum alten Gerät
     void Clear();
 

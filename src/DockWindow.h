@@ -10,8 +10,11 @@
 #include "EdgeTrigger.h"
 #include "Genie.h"
 #include "GlassMenu.h"
+#include "FolderStack.h"
 #include "MediaService.h"
+#include "NotesWindow.h"
 #include "Renderer.h"
+#include "SearchWindow.h"
 #include "Settings.h"
 #include "SettingsWindow.h"
 #include "StatusService.h"
@@ -40,6 +43,7 @@ class DockWindow
 {
 public:
     static constexpr UINT kOpenSettingsMessage = WM_APP + 22; // GlassDock.exe --settings
+    static constexpr UINT kOpenSearchMessage = WM_APP + 23;   // GlassDock.exe --search
     static constexpr const wchar_t* kWindowClassName = L"GlassDockWindow";
     DockWindow() = default;
     ~DockWindow();
@@ -57,9 +61,11 @@ private:
     static constexpr UINT kDropMessage = WM_APP + 20; // abgelegte Dateien nach dem Ziehen verarbeiten
     static constexpr double kSpringLoadSeconds = 1.0; // Datei auf dem Icon halten -> App nach vorne
     static constexpr std::size_t kJumpListItems = 6;  // Einträge je Sprunglisten-Kategorie
+    static constexpr int kSearchHotkeyId = 1;
     static constexpr UINT_PTR kClockTimer = 1;
     static constexpr UINT_PTR kClaudeExpiryTimer = 2; // ein Claude-Zustand läuft ab
     static constexpr UINT_PTR kUsageTimer = 90;       // Claude-Nutzung neu abfragen
+    static constexpr UINT_PTR kCountdownTimer = 91;   // nur solange der Timer läuft
     static constexpr UINT_PTR kClaudeSpinTimer = 3;   // Symbol dreht sich, solange Claude arbeitet
     static constexpr UINT_PTR kSysMonTimer = 4;       // CPU/RAM neu messen
     static constexpr UINT kClaudeSpinMs = 90;
@@ -91,14 +97,20 @@ private:
 
     // Einstellungen
     void ApplyDockSettings();
+    // Profile: Widgets, Theme und Auto-Hide auf einmal
+    [[nodiscard]] Profile CurrentProfile() const { return {dock_.widgets, dock_.theme, dock_.autoHide}; }
+    void ApplyProfile(int index);
     void HandleMenuCommand(Tray::Command command);
     void ShowDockMenu(POINT point);
     // Seiten des Dock-Menüs: Hauptseite, Widgets (alles Weitere im Einstellungsfenster)
-    enum class MenuPage { Main, Widgets };
+    enum class MenuPage { Main, Widgets, Folders };
     void ShowDockMenuPage(POINT point, MenuPage page);
     // Rechtsklick auf ein Widget: ausblenden / Dock anpassen
     void ShowWidgetMenu(WidgetHit kind, POINT point);
     [[nodiscard]] MenuState BuildMenuState() const;
+    // Schnellsuche: Tastenkürzel nach Einstellung (neu) anmelden, Fenster auf/zu
+    void ApplySearchHotkey();
+    void ToggleSearch();
     // Einstellungsfenster
     void OpenSettings(SettingsWindow::Page page);
     [[nodiscard]] SettingsState BuildSettingsState() const;
@@ -159,6 +171,12 @@ private:
     void SampleSystem();
     void ShowTrayMenu();
     void ShowClipboardMenu();
+    // Timer: Menü, Anzeige auffrischen und den nächsten Takt bestellen
+    void ShowTimerMenu();
+    void ToggleNotes();
+    // Standby und Bildschirm-Aus verhindern, solange eingeschaltet
+    void SetKeepAwake(bool on);
+    void UpdateCountdown();
     void StartTrayHost();
 
     // Drag & Drop
@@ -167,6 +185,11 @@ private:
 
     // Rechtsklick-Menü eines Icons
     void ShowItemMenu(std::size_t index);
+    // Angehefteter Ordner: neueste Dateien als Menü
+    void ShowFolderMenu(std::size_t index);
+    // Menüpunkt über dem Icon aufklappen
+    [[nodiscard]] POINT IconMenuAnchor(const std::wstring& key) const;
+    void ToggleKnownFolder(std::size_t which);
     // Glas-Menü modal anzeigen (über anchor, Bildschirmpixel); 0 = nichts gewählt
     UINT ShowGlassMenu(const std::vector<GlassMenuItem>& items, POINT anchor);
     void LoadPinned();
@@ -273,12 +296,18 @@ private:
     ClaudeService claude_;
     SystemMonitor sysmon_;
     ClipboardHistory clipboard_;
+    Countdown countdown_;
+    NotesWindow notes_;
+    bool keepAwake_ = false;
     bool sysTimerOn_ = false;
     bool usageTimerOn_ = false;
     bool spinTimerOn_ = false;
     float claudeSpin_ = 0.0f;
     Genie genie_;
     GlassMenu menu_;
+    SearchWindow search_;
+    int searchHotkeyActive_ = 0;    // angemeldetes Kürzel (0 = keins)
+    bool searchHotkeyTaken_ = false;
     SettingsWindow settingsWindow_;
     WindowPreview preview_;
     std::unordered_map<HWND, TaskbarState> taskbarStates_;

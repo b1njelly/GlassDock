@@ -54,6 +54,19 @@ bool Tray::Add(HWND owner, HINSTANCE instance)
     return true;
 }
 
+void Tray::Notify(const wchar_t* title, const wchar_t* text) const
+{
+    if (!added_)
+        return;
+    NOTIFYICONDATAW data = MakeBaseData(owner_);
+    data.uFlags = NIF_INFO;
+    data.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
+    wcsncpy_s(data.szInfoTitle, title, _TRUNCATE);
+    wcsncpy_s(data.szInfo, text, _TRUNCATE);
+    if (!Shell_NotifyIconW(NIM_MODIFY, &data))
+        Log(L"Benachrichtigung konnte nicht gezeigt werden");
+}
+
 void Tray::Remove()
 {
     if (!added_)

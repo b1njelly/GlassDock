@@ -13,6 +13,8 @@
 #include "Settings.h"
 
 #include <array>
+
+#include <array>
 #include <functional>
 #include <string>
 #include <vector>
@@ -26,6 +28,10 @@ enum class SettingId
     WidgetMedia,
     WidgetSysMon,
     WidgetClipboard,
+    WidgetTimer,
+    WidgetNotes,
+    WidgetMic,
+    WidgetAwake,
     WidgetStatus,
     WidgetClock,
     WidgetTray,
@@ -34,6 +40,15 @@ enum class SettingId
     HoverMode,   // 0 = Welle, 1 = Vergrößern
     Language,    // 0 = Auto, 1 = Deutsch, 2 = English
     Theme,       // Index in kThemes
+    CustomHue,   // Theme-Editor
+    CustomSaturation,
+    CustomBrightness,
+    CustomOpacity,
+    CustomAccent,
+    CustomReset,
+    ProfileApply, // Wert = Profil
+    ProfileSave,  // Wert = Profil
+    SearchHotkey, // 0 = aus, 1 = Alt+Leer, 2 = Strg+Leer
     GenieSpeed,  // ms beim Minimieren
     AutoHide,
     StartButton,
@@ -53,6 +68,8 @@ struct SettingsState
     bool taskbarHidden = false;
     std::vector<std::wstring> monitors;
     int selectedMonitor = -1;
+    std::array<Profile, kProfileCount> profiles{};
+    bool searchHotkeyTaken = false; // anderes Programm hat das Kürzel schon
 };
 
 struct SettingsHost
@@ -67,7 +84,7 @@ struct SettingsHost
 class SettingsWindow
 {
 public:
-    enum class Page { Widgets, Dock, Themes, General };
+    enum class Page { Widgets, Dock, Themes, Editor, Profiles, General };
 
     SettingsWindow() = default;
     ~SettingsWindow();

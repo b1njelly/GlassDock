@@ -42,6 +42,9 @@ add_executable(GlassDock WIN32
     src/SystemMonitor.cpp
     src/ClipboardHistory.cpp
     src/SettingsWindow.cpp
+    src/SearchIndex.cpp
+    src/SearchWindow.cpp
+    src/NotesWindow.cpp
     res/app.rc
     res/app.manifest
 )

@@ -1,5 +1,6 @@
 #include "ClaudeService.h"
 #include "DockWindow.h"
+#include "SearchIndex.h"
 #include "Genie.h"
 #include "Settings.h"
 #include "TaskbarControl.h"
@@ -102,6 +103,9 @@ int WINAPI wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE, _In_ PWSTR cmdL
     {
         if (const wchar_t* watchdog = wcsstr(cmdLine, L"--watchdog "))
             return RunWatchdog(watchdog + 11);
+        // Hilfsprozess der Schnellsuche (muss vor der Prüfung auf "--search" kommen)
+        if (wcsstr(cmdLine, L"--search-index"))
+            return gd::RunSearchIndexer();
         // Aufruf aus einem Claude-Code-Hook: Status fürs Claude-Widget schreiben, kein Dock starten
         if (wcsstr(cmdLine, L"--claude-statusline"))
             return gd::ClaudeService::RunStatusLine();
@@ -119,17 +123,19 @@ int WINAPI wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE, _In_ PWSTR cmdL
     gd::UniqueHandle mutex(CreateMutexW(nullptr, FALSE, L"Local\\GlassDock.SingleInstance"));
     const DWORD mutexError = GetLastError();
     const bool openSettings = cmdLine && wcsstr(cmdLine, L"--settings");
+    const bool openSearch = cmdLine && wcsstr(cmdLine, L"--search");
     if (!mutex || mutexError == ERROR_ALREADY_EXISTS)
     {
-        // --settings: Einstellungsfenster des laufenden Docks öffnen
-        if (openSettings)
+        // --settings / --search: Fenster des laufenden Docks öffnen
+        if (openSettings || openSearch)
         {
             if (const HWND dock = FindWindowW(gd::DockWindow::kWindowClassName, nullptr))
             {
                 DWORD pid = 0;
                 GetWindowThreadProcessId(dock, &pid);
                 AllowSetForegroundWindow(pid);
-                PostMessageW(dock, gd::DockWindow::kOpenSettingsMessage, 0, 0);
+                PostMessageW(dock,
+                             openSearch ? gd::DockWindow::kOpenSearchMessage : gd::DockWindow::kOpenSettingsMessage, 0, 0);
             }
         }
         return 0;

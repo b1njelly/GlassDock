@@ -19,6 +19,8 @@ struct StatusInfo
     bool audio = false;     // Ausgabegerät vorhanden
     int volume = 0;         // %
     bool muted = false;
+    bool mic = false;       // Mikrofon vorhanden (nur wenn beobachtet)
+    bool micMuted = false;  // alle Standard-Mikrofone stumm
     Network network = Network::None;
     int wifiQuality = 0;    // 0..100
 
@@ -51,10 +53,15 @@ public:
 
     void ChangeVolume(int deltaPercent);
     void ToggleMute();
+    // Mikrofon nur beobachten, solange sein Widget sichtbar ist
+    void SetMicWatch(bool on);
+    void ToggleMicMute();
 
 private:
     void BindAudioEndpoint();
     void UnbindAudioEndpoint();
+    void BindMicEndpoints();
+    void UnbindMicEndpoints();
     void ReadBattery(StatusInfo& info) const;
     void ReadAudio(StatusInfo& info) const;
     void ReadNetwork(StatusInfo& info) const;
@@ -67,6 +74,9 @@ private:
 
     IMMDeviceEnumerator* enumerator_ = nullptr;
     IAudioEndpointVolume* endpoint_ = nullptr;
+    // Standard-Mikrofon und Standard-Kommunikationsmikrofon (oft dasselbe Gerät)
+    IAudioEndpointVolume* mics_[2] = {};
+    bool watchMic_ = false;
     struct AudioCallbacks;
     AudioCallbacks* audioCallbacks_ = nullptr;
 

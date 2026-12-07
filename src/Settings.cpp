@@ -68,6 +68,10 @@ DockSettings Settings::LoadDock() const
     result.widgets.claude = widget(L"Claude", result.widgets.claude);
     result.widgets.sysmon = widget(L"SystemMonitor", result.widgets.sysmon);
     result.widgets.clipboard = widget(L"Clipboard", result.widgets.clipboard);
+    result.widgets.timer = widget(L"Timer", result.widgets.timer);
+    result.widgets.notes = widget(L"Notes", result.widgets.notes);
+    result.widgets.mic = widget(L"Microphone", result.widgets.mic);
+    result.widgets.awake = widget(L"KeepAwake", result.widgets.awake);
     result.widgets.status = widget(L"Status", result.widgets.status);
     result.widgets.clock = widget(L"Clock", result.widgets.clock);
 
@@ -80,6 +84,7 @@ DockSettings Settings::LoadDock() const
     result.hideTaskbar = readOrInit(L"HideTaskbar", result.hideTaskbar ? 1 : 0) != 0;
     result.autoHide = readOrInit(L"AutoHide", result.autoHide ? 1 : 0) != 0;
     result.showStart = readOrInit(L"StartButton", result.showStart ? 1 : 0) != 0;
+    result.searchHotkey = std::clamp(readOrInit(L"SearchHotkey", result.searchHotkey), 0, 2);
     result.monitor = Read(kSection, L"Monitor");
     const std::wstring language = Read(kSection, L"Language");
     if (language == L"de")
@@ -88,6 +93,13 @@ DockSettings Settings::LoadDock() const
         result.language = Language::English;
     else if (language.empty())
         Write(kSection, L"Language", L"auto");
+    CustomColors& c = result.custom;
+    c.hue = readOrInit(L"CustomHue", c.hue);
+    c.saturation = readOrInit(L"CustomSaturation", c.saturation);
+    c.brightness = readOrInit(L"CustomBrightness", c.brightness);
+    c.opacity = readOrInit(L"CustomOpacity", c.opacity);
+    c.accent = readOrInit(L"CustomAccent", c.accent);
+    c = Clamped(c);
     const std::wstring theme = Read(kSection, L"Theme");
     result.theme = FindTheme(theme.c_str());
     if (theme.empty())
@@ -117,8 +129,59 @@ void Settings::SaveWidgets(const WidgetToggles& w) const
     put(L"Claude", w.claude);
     put(L"SystemMonitor", w.sysmon);
     put(L"Clipboard", w.clipboard);
+    put(L"Timer", w.timer);
+    put(L"Notes", w.notes);
+    put(L"Microphone", w.mic);
+    put(L"KeepAwake", w.awake);
     put(L"Status", w.status);
     put(L"Clock", w.clock);
+}
+
+Profile Settings::LoadProfile(int index) const
+{
+    Profile p = DefaultProfile(index);
+    if (path_.empty())
+        return p;
+    const std::wstring section = L"Profile." + std::to_wstring(index);
+    const auto flag = [&](const wchar_t* key, bool& value) {
+        value = GetPrivateProfileIntW(section.c_str(), key, value ? 1 : 0, path_.c_str()) != 0;
+    };
+    flag(L"Tray", p.widgets.tray);
+    flag(L"Media", p.widgets.media);
+    flag(L"Claude", p.widgets.claude);
+    flag(L"SystemMonitor", p.widgets.sysmon);
+    flag(L"Clipboard", p.widgets.clipboard);
+    flag(L"Timer", p.widgets.timer);
+    flag(L"Notes", p.widgets.notes);
+    flag(L"Microphone", p.widgets.mic);
+    flag(L"KeepAwake", p.widgets.awake);
+    flag(L"Status", p.widgets.status);
+    flag(L"Clock", p.widgets.clock);
+    flag(L"AutoHide", p.autoHide);
+    if (const std::wstring theme = Read(section.c_str(), L"Theme"); !theme.empty())
+        p.theme = FindTheme(theme.c_str());
+    return p;
+}
+
+void Settings::SaveProfile(int index, const Profile& p) const
+{
+    if (path_.empty() || index < 0 || index >= kProfileCount)
+        return;
+    const std::wstring section = L"Profile." + std::to_wstring(index);
+    const auto flag = [&](const wchar_t* key, bool value) { Write(section.c_str(), key, value ? L"1" : L"0"); };
+    flag(L"Tray", p.widgets.tray);
+    flag(L"Media", p.widgets.media);
+    flag(L"Claude", p.widgets.claude);
+    flag(L"SystemMonitor", p.widgets.sysmon);
+    flag(L"Clipboard", p.widgets.clipboard);
+    flag(L"Timer", p.widgets.timer);
+    flag(L"Notes", p.widgets.notes);
+    flag(L"Microphone", p.widgets.mic);
+    flag(L"KeepAwake", p.widgets.awake);
+    flag(L"Status", p.widgets.status);
+    flag(L"Clock", p.widgets.clock);
+    flag(L"AutoHide", p.autoHide);
+    Write(section.c_str(), L"Theme", ThemeAt(p.theme).key);
 }
 
 void Settings::SaveLanguage(Language language) const
@@ -130,8 +193,17 @@ void Settings::SaveLanguage(Language language) const
 
 void Settings::SaveTheme(int theme) const
 {
-    if (!path_.empty() && theme >= 0 && theme < kThemeCount)
-        Write(kSection, L"Theme", kThemes[theme].key);
+    if (!path_.empty() && theme >= 0 && theme <= kCustomTheme)
+        Write(kSection, L"Theme", ThemeAt(theme).key);
+}
+
+void Settings::SaveCustomColors(const CustomColors& c) const
+{
+    SaveInt(L"CustomHue", c.hue);
+    SaveInt(L"CustomSaturation", c.saturation);
+    SaveInt(L"CustomBrightness", c.brightness);
+    SaveInt(L"CustomOpacity", c.opacity);
+    SaveInt(L"CustomAccent", c.accent);
 }
 
 void Settings::SaveMonitor(const std::wstring& device) const

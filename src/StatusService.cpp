@@ -116,7 +116,7 @@ struct StatusService::AudioCallbacks final : IAudioEndpointVolumeCallback, IMMNo
     // IMMNotificationClient
     HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow flow, ERole role, LPCWSTR) override
     {
-        if (flow == eRender && role == eConsole)
+        if ((flow == eRender && role == eConsole) || (flow == eCapture && role != eMultimedia))
             PostMessageW(owner_, StatusService::kAudioDeviceMessage, 0, 0);
         return S_OK;
     }
@@ -150,6 +150,7 @@ bool StatusService::Start(HWND owner)
     {
         enumerator_->RegisterEndpointNotificationCallback(audioCallbacks_);
         BindAudioEndpoint();
+        BindMicEndpoints(); // das Widget kann schon vor Start() angemeldet sein
     }
 
     // WLAN (fehlt evtl. auf PCs ohne WLAN-Dienst – dann nur Ethernet)
@@ -186,6 +187,7 @@ void StatusService::Stop()
         wlan_ = nullptr;
     }
     UnbindAudioEndpoint();
+    UnbindMicEndpoints();
     if (enumerator_)
     {
         enumerator_->UnregisterEndpointNotificationCallback(audioCallbacks_);
@@ -233,9 +235,64 @@ void StatusService::UnbindAudioEndpoint()
     }
 }
 
+void StatusService::BindMicEndpoints()
+{
+    UnbindMicEndpoints();
+    if (!enumerator_ || !watchMic_)
+        return;
+    const ERole roles[] = {eConsole, eCommunications};
+    for (int i = 0; i < 2; ++i)
+    {
+        IMMDevice* device = nullptr;
+        if (FAILED(enumerator_->GetDefaultAudioEndpoint(eCapture, roles[i], &device)) || !device)
+            continue;
+        if (SUCCEEDED(device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_INPROC_SERVER, nullptr,
+                                       reinterpret_cast<void**>(&mics_[i]))))
+            mics_[i]->RegisterControlChangeNotify(audioCallbacks_);
+        device->Release();
+    }
+}
+
+void StatusService::UnbindMicEndpoints()
+{
+    for (IAudioEndpointVolume*& mic : mics_)
+    {
+        if (!mic)
+            continue;
+        mic->UnregisterControlChangeNotify(audioCallbacks_);
+        mic->Release();
+        mic = nullptr;
+    }
+}
+
+void StatusService::SetMicWatch(bool on)
+{
+    if (on == watchMic_)
+        return;
+    watchMic_ = on;
+    if (on)
+        BindMicEndpoints();
+    else
+        UnbindMicEndpoints(); // der Stumm-Zustand in Windows bleibt, wie er ist
+}
+
+void StatusService::ToggleMicMute()
+{
+    StatusInfo now;
+    ReadAudio(now);
+    const BOOL mute = now.micMuted ? FALSE : TRUE;
+    for (IAudioEndpointVolume* mic : mics_)
+    {
+        if (mic)
+            mic->SetMute(mute, nullptr);
+    }
+    PostChanged(owner_);
+}
+
 void StatusService::OnAudioDeviceChanged()
 {
     BindAudioEndpoint();
+    BindMicEndpoints();
 }
 
 bool StatusService::Refresh()
@@ -263,6 +320,19 @@ void StatusService::ReadBattery(StatusInfo& info) const
 
 void StatusService::ReadAudio(StatusInfo& info) const
 {
+    bool any = false;
+    bool allMuted = true;
+    for (IAudioEndpointVolume* mic : mics_)
+    {
+        BOOL muted = FALSE;
+        if (!mic || FAILED(mic->GetMute(&muted)))
+            continue;
+        any = true;
+        allMuted = allMuted && muted != FALSE;
+    }
+    info.mic = any;
+    info.micMuted = any && allMuted;
+
     if (!endpoint_)
         return;
     float level = 0.0f;

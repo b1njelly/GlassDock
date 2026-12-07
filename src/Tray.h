@@ -40,6 +40,8 @@ public:
         PageWidgets = 1010,
         Back = 1012,
         OpenSettings = 1013,
+        Search = 1014,
+        PageFolders = 1015,
         // Widgets ein/aus
         WidgetTray = 1020,
         WidgetMedia = 1021,
@@ -48,9 +50,19 @@ public:
         WidgetClipboard = 1024,
         WidgetStatus = 1025,
         WidgetClock = 1026,
+        WidgetTimer = 1027,
+        WidgetNotes = 1028,
+        WidgetMic = 1029,
+        WidgetAwake = 1030,
         // Widget-Rechtsklick
         HideWidget = 1040,
         ClipboardClear = 1041,
+        TimerPause = 1050,  // auch "Fortsetzen"
+        TimerAddMinute = 1051,
+        TimerStop = 1052,
+        TimerFirst = 1300,  // + Dauer in Minuten
+        ProfileFirst = 1400, // + Profil
+        FolderFirst = 1500,  // + Standardordner anheften/lösen
         MonitorFirst = 1100,   // + Index in MenuState::monitors
         ClipboardFirst = 1200, // + Index im Zwischenablage-Verlauf
     };
@@ -62,6 +74,8 @@ public:
 
     // Fügt das Icon hinzu (auch erneut nach Explorer-Neustart aufrufbar)
     bool Add(HWND owner, HINSTANCE instance);
+    // Windows-Benachrichtigung über das Tray-Icon
+    void Notify(const wchar_t* title, const wchar_t* text) const;
     void Remove();
 
     // true, wenn die Callback-Nachricht das Menü anfordert (Position in point)

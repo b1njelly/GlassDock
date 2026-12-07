@@ -24,6 +24,11 @@ constexpr wchar_t kGlyphPrevious = 0xE892;
 constexpr wchar_t kGlyphNext = 0xE893;
 constexpr wchar_t kGlyphChevronUp = 0xE70E;
 constexpr wchar_t kGlyphPaste = 0xE77F;
+constexpr wchar_t kGlyphTimer = 0xE916;
+constexpr wchar_t kGlyphNote = 0xE70B;
+constexpr wchar_t kGlyphCup = 0xEC32;
+constexpr wchar_t kGlyphMic = 0xE720;
+constexpr wchar_t kGlyphMicOff = 0xEC54;
 
 // Anteile an der Pillenhöhe H
 constexpr float kInset = 0.12f;      // Rand um das Cover
@@ -201,6 +206,16 @@ void WidgetBar::SetClipboardCount(std::size_t count)
     clipboardCount_ = count;
 }
 
+void WidgetBar::SetTimer(Countdown::State state, const std::wstring& text, float fraction)
+{
+    // Breite ändert sich nur zwischen "nur Symbol" und "mit Zeit" bzw. mit der Stellenzahl
+    if (text.size() != timerText_.size())
+        dirty_ = true;
+    timerState_ = state;
+    timerText_ = text;
+    timerFraction_ = fraction;
+}
+
 bool WidgetBar::SetHover(const WidgetHitResult& hit)
 {
     if (hit == hover_)
@@ -274,6 +289,20 @@ void WidgetBar::Measure()
 
     clipWidth_ = toggles_.clipboard ? h * kClipSlot : 0.0f;
 
+    timerWidth_ = toggles_.timer ? h * kClipSlot : 0.0f;
+    if (toggles_.timer && !timerText_.empty())
+    {
+        // Mit Nullen messen: die Breite bleibt beim Herunterzählen gleich
+        std::wstring widest = timerText_;
+        for (wchar_t& c : widest)
+            c = c == L':' ? c : L'0';
+        timerWidth_ = pad + h * kStatusGlyph + h * 0.1f + MeasureText(widest, valueFormat_.Get()) + pad;
+    }
+
+    notesWidth_ = toggles_.notes ? h * kClipSlot : 0.0f;
+    awakeWidth_ = toggles_.awake ? h * kClipSlot : 0.0f;
+    micWidth_ = toggles_.mic ? h * kClipSlot : 0.0f;
+
     percentWidth_ = MeasureText(L"100%", valueFormat_.Get());
     statusWidth_ = 0.0f;
     if (toggles_.status)
@@ -291,7 +320,8 @@ void WidgetBar::Measure()
 
     totalWidth_ = 0.0f;
     int count = 0;
-    for (const float w : {mediaWidth_, claudeWidth_, sysWidth_, clipWidth_, trayWidth_, statusWidth_, clockWidth_})
+    for (const float w : {mediaWidth_, claudeWidth_, sysWidth_, clipWidth_, notesWidth_, timerWidth_,
+                          awakeWidth_, micWidth_, trayWidth_, statusWidth_, clockWidth_})
     {
         if (w <= 0.0f)
             continue;
@@ -330,6 +360,10 @@ void WidgetBar::Arrange(float left, float pillTop)
     claudeRect_ = take(claudeWidth_);
     sysRect_ = take(sysWidth_);
     clipRect_ = take(clipWidth_);
+    notesRect_ = take(notesWidth_);
+    timerRect_ = take(timerWidth_);
+    awakeRect_ = take(awakeWidth_);
+    micRect_ = take(micWidth_);
     trayRect_ = take(trayWidth_);
     statusRect_ = take(statusWidth_);
     clockRect_ = take(clockWidth_);
@@ -372,6 +406,14 @@ WidgetHitResult WidgetBar::HitTest(float x, float y) const
         hit.kind = WidgetHit::SysMon;
     else if (Contains(clipRect_, x, y))
         hit.kind = WidgetHit::Clipboard;
+    else if (Contains(timerRect_, x, y))
+        hit.kind = WidgetHit::Timer;
+    else if (Contains(notesRect_, x, y))
+        hit.kind = WidgetHit::Notes;
+    else if (Contains(micRect_, x, y))
+        hit.kind = WidgetHit::Mic;
+    else if (Contains(awakeRect_, x, y))
+        hit.kind = WidgetHit::Awake;
     return hit;
 }
 
@@ -391,6 +433,14 @@ D2D1_RECT_F WidgetBar::Bounds(WidgetHit kind) const
         return sysRect_;
     case WidgetHit::Clipboard:
         return clipRect_;
+    case WidgetHit::Timer:
+        return timerRect_;
+    case WidgetHit::Notes:
+        return notesRect_;
+    case WidgetHit::Mic:
+        return micRect_;
+    case WidgetHit::Awake:
+        return awakeRect_;
     default:
         return mediaRect_;
     }
@@ -561,6 +611,14 @@ void WidgetBar::Draw(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, bool d
         DrawSysMon(dc, brush);
     if (clipWidth_ > 0.0f)
         DrawClipboard(dc, brush);
+    if (timerWidth_ > 0.0f)
+        DrawTimer(dc, brush);
+    if (notesWidth_ > 0.0f)
+        DrawNotes(dc, brush);
+    if (micWidth_ > 0.0f)
+        DrawMic(dc, brush);
+    if (awakeWidth_ > 0.0f)
+        DrawAwake(dc, brush);
     if (statusWidth_ > 0.0f)
         DrawStatus(dc, brush);
     if (clockWidth_ > 0.0f)
@@ -774,7 +832,6 @@ void WidgetBar::DrawSysMon(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush)
 
 void WidgetBar::DrawClipboard(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush)
 {
-    const float h = metrics_.pillHeight;
     const D2D1_RECT_F& r = clipRect_;
     const D2D1_COLOR_F fg = dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.95f) : D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.88f);
     DrawPill(dc, brush, r, IsHovered(WidgetHit::Clipboard));
@@ -782,26 +839,118 @@ void WidgetBar::DrawClipboard(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brus
     DrawGlyph(dc, brush, kGlyphPaste, glyphFormat_.Get(), r);
 
     // Anzahl der gemerkten Texte als kleines Abzeichen
-    if (clipboardCount_ > 0 && subFormat_)
+    DrawBadge(dc, brush, r, clipboardCount_);
+}
+
+void WidgetBar::DrawBadge(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const D2D1_RECT_F& r,
+                          std::size_t value) const
+{
+    if (value == 0 || !subFormat_)
+        return;
+    const float h = metrics_.pillHeight;
+    const float d = h * 0.34f;
+    const D2D1_RECT_F badge = D2D1::RectF(r.right - d - h * 0.08f, r.top + h * 0.08f, r.right - h * 0.08f, r.top + h * 0.08f + d);
+    brush->SetColor(CurrentTheme().accent);
+    dc->FillEllipse(D2D1::Ellipse(D2D1::Point2F((badge.left + badge.right) / 2.0f, (badge.top + badge.bottom) / 2.0f),
+                                  d / 2.0f, d / 2.0f),
+                    brush);
+    brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, 1.0f));
+    subFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+    ComPtr<IDWriteTextLayout> layout;
+    const std::wstring count = std::to_wstring(value);
+    if (dwrite_ && SUCCEEDED(dwrite_->CreateTextLayout(count.c_str(), static_cast<UINT32>(count.size()),
+                                                        subFormat_.Get(), d, d, &layout)))
     {
-        const float d = h * 0.34f;
-        const D2D1_RECT_F badge = D2D1::RectF(r.right - d - h * 0.08f, r.top + h * 0.08f, r.right - h * 0.08f, r.top + h * 0.08f + d);
+        const DWRITE_TEXT_RANGE all{0, static_cast<UINT32>(count.size())};
+        layout->SetFontSize(d * 0.68f, all);
+        layout->SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, all);
+        dc->DrawTextLayout(D2D1::Point2F(badge.left, badge.top), layout.Get(), brush);
+    }
+}
+
+void WidgetBar::DrawNotes(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush)
+{
+    const D2D1_COLOR_F fg = dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.95f) : D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.88f);
+    DrawPill(dc, brush, notesRect_, IsHovered(WidgetHit::Notes));
+    brush->SetColor(fg);
+    DrawGlyph(dc, brush, kGlyphNote, glyphFormat_.Get(), notesRect_);
+    DrawBadge(dc, brush, notesRect_, notesCount_);
+}
+
+void WidgetBar::DrawMic(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush)
+{
+    const float h = metrics_.pillHeight;
+    D2D1_COLOR_F fg = dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.95f) : D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.88f);
+    DrawPill(dc, brush, micRect_, IsHovered(WidgetHit::Mic));
+    // Stumm fällt auf: rote Fläche. Ohne Mikrofon nur blass
+    if (status_.mic && status_.micMuted)
+    {
+        brush->SetColor(D2D1::ColorF(0.86f, 0.22f, 0.24f, 1.0f));
+        dc->FillRoundedRectangle(D2D1::RoundedRect(micRect_, h * 0.22f, h * 0.22f), brush);
+        fg = D2D1::ColorF(1.0f, 1.0f, 1.0f, 1.0f);
+    }
+    else if (!status_.mic)
+    {
+        fg.a *= 0.4f;
+    }
+    brush->SetColor(fg);
+    DrawGlyph(dc, brush, status_.mic && status_.micMuted ? kGlyphMicOff : kGlyphMic, glyphFormat_.Get(), micRect_);
+}
+
+void WidgetBar::DrawAwake(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush)
+{
+    const float h = metrics_.pillHeight;
+    D2D1_COLOR_F fg = dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.45f) : D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.45f);
+    DrawPill(dc, brush, awakeRect_, IsHovered(WidgetHit::Awake));
+    if (awakeOn_)
+    {
         brush->SetColor(CurrentTheme().accent);
-        dc->FillEllipse(D2D1::Ellipse(D2D1::Point2F((badge.left + badge.right) / 2.0f, (badge.top + badge.bottom) / 2.0f),
-                                      d / 2.0f, d / 2.0f),
-                        brush);
-        brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, 1.0f));
-        subFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
-        ComPtr<IDWriteTextLayout> layout;
-        const std::wstring count = std::to_wstring(clipboardCount_);
-        if (dwrite_ && SUCCEEDED(dwrite_->CreateTextLayout(count.c_str(), static_cast<UINT32>(count.size()),
-                                                            subFormat_.Get(), d, d, &layout)))
-        {
-            const DWRITE_TEXT_RANGE all{0, static_cast<UINT32>(count.size())};
-            layout->SetFontSize(d * 0.68f, all);
-            layout->SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, all);
-            dc->DrawTextLayout(D2D1::Point2F(badge.left, badge.top), layout.Get(), brush);
-        }
+        dc->FillRoundedRectangle(D2D1::RoundedRect(awakeRect_, h * 0.22f, h * 0.22f), brush);
+        fg = D2D1::ColorF(1.0f, 1.0f, 1.0f, 1.0f);
+    }
+    brush->SetColor(fg);
+    DrawGlyph(dc, brush, kGlyphCup, glyphFormat_.Get(), awakeRect_);
+}
+
+void WidgetBar::DrawTimer(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush)
+{
+    const float h = metrics_.pillHeight;
+    const D2D1_RECT_F& r = timerRect_;
+    D2D1_COLOR_F fg = dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.95f) : D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.88f);
+    DrawPill(dc, brush, r, IsHovered(WidgetHit::Timer));
+
+    // Abgelaufen: die ganze Pille in der Akzentfarbe, bis sie angeklickt wird
+    if (timerState_ == Countdown::State::Finished)
+    {
+        brush->SetColor(CurrentTheme().accent);
+        dc->FillRoundedRectangle(D2D1::RoundedRect(r, h * 0.22f, h * 0.22f), brush);
+        fg = D2D1::ColorF(1.0f, 1.0f, 1.0f, 1.0f);
+    }
+    if (timerState_ == Countdown::State::Paused)
+        fg.a *= 0.55f;
+
+    brush->SetColor(fg);
+    if (timerText_.empty())
+    {
+        DrawGlyph(dc, brush, kGlyphTimer, glyphFormat_.Get(), r);
+        return;
+    }
+    const float x = r.left + metrics_.pillPadX;
+    DrawGlyph(dc, brush, kGlyphTimer, glyphFormat_.Get(), D2D1::RectF(x, r.top, x + h * kStatusGlyph, r.bottom));
+    if (valueFormat_)
+        valueFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+    DrawLabel(dc, brush, timerText_, valueFormat_.Get(),
+              D2D1::RectF(x + h * kStatusGlyph + h * 0.1f, r.top, r.right, r.bottom));
+
+    // Dünner Balken unten: wie viel noch übrig ist
+    if (timerState_ != Countdown::State::Finished)
+    {
+        const float left = r.left + h * 0.2f;
+        const float width = (r.right - h * 0.2f - left) * std::clamp(timerFraction_, 0.0f, 1.0f);
+        D2D1_COLOR_F accent = CurrentTheme().accent;
+        accent.a = fg.a;
+        brush->SetColor(accent);
+        dc->FillRectangle(D2D1::RectF(left, r.bottom - h * 0.1f, left + width, r.bottom - h * 0.04f), brush);
     }
 }
 

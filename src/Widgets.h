@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ClaudeService.h"
+#include "Countdown.h"
 #include "Layout.h"
 #include "MediaService.h"
 #include "Settings.h"
@@ -38,6 +39,10 @@ enum class WidgetHit
     Claude,
     SysMon,
     Clipboard,
+    Timer,
+    Notes,
+    Mic,
+    Awake,
 };
 
 struct WidgetHitResult
@@ -66,6 +71,10 @@ public:
     void SetClaude(const ClaudeInfo& claude);
     void SetSysInfo(const SysInfo& sys);
     void SetClipboardCount(std::size_t count);
+    void SetNotesCount(std::size_t open) { notesCount_ = open; }
+    void SetAwake(bool on) { awakeOn_ = on; }
+    // text leer = nur das Symbol; fraction = verbleibender Anteil
+    void SetTimer(Countdown::State state, const std::wstring& text, float fraction);
     // Drehung des Claude-Symbols, solange Claude arbeitet (Radiant)
     void SetClaudeSpin(float angle) { claudeSpin_ = angle; }
     [[nodiscard]] const ClaudeInfo& Claude() const { return claude_; }
@@ -111,6 +120,12 @@ private:
     void DrawClaude(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush);
     void DrawSysMon(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush);
     void DrawClipboard(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush);
+    void DrawTimer(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush);
+    void DrawNotes(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush);
+    void DrawMic(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush);
+    void DrawAwake(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush);
+    // Kleine Zahl oben rechts in einer Pille
+    void DrawBadge(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, const D2D1_RECT_F& pill, std::size_t value) const;
     void DrawStatus(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush);
     void DrawClock(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush);
     [[nodiscard]] bool IsHovered(WidgetHit kind) const;
@@ -131,6 +146,11 @@ private:
     SysInfo sys_;
     std::size_t clipboardCount_ = 0;
     float claudeSpin_ = 0.0f;
+    Countdown::State timerState_ = Countdown::State::Idle;
+    std::wstring timerText_;
+    float timerFraction_ = 0.0f;
+    std::size_t notesCount_ = 0;
+    bool awakeOn_ = false;
 
     // Gemessene Breiten
     float trayWidth_ = 0.0f;
@@ -145,6 +165,10 @@ private:
     float sysLabelWidth_ = 0.0f;
     float sysValueWidth_ = 0.0f;
     float clipWidth_ = 0.0f;
+    float timerWidth_ = 0.0f;
+    float notesWidth_ = 0.0f;
+    float micWidth_ = 0.0f;
+    float awakeWidth_ = 0.0f;
     float totalWidth_ = 0.0f;
     float percentWidth_ = 0.0f;
 
@@ -161,6 +185,10 @@ private:
     D2D1_RECT_F claudeRect_{};
     D2D1_RECT_F sysRect_{};
     D2D1_RECT_F clipRect_{};
+    D2D1_RECT_F timerRect_{};
+    D2D1_RECT_F notesRect_{};
+    D2D1_RECT_F micRect_{};
+    D2D1_RECT_F awakeRect_{};
 
     // DirectWrite (geräteunabhängig)
     ComPtr<IDWriteFactory> dwrite_;

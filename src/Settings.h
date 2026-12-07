@@ -16,6 +16,11 @@ struct WidgetToggles
     bool claude = true;
     bool sysmon = true;
     bool clipboard = true;
+    bool timer = true;
+    // Zusatz-Widgets: anfangs aus, damit das Dock nicht ungefragt breiter wird
+    bool notes = false;
+    bool mic = false;
+    bool awake = false;
     bool status = true;
     bool clock = true;
     bool operator==(const WidgetToggles&) const = default;
@@ -34,9 +39,48 @@ struct DockSettings
     bool showStart = true;   // Startmenü-Knopf links im Dock
     std::wstring monitor;    // Gerätename (\\.\DISPLAY2); leer = primärer Monitor
     Language language = Language::Auto;
-    int theme = 0;           // Index in kThemes
+    int theme = 0;           // Index in kThemes, kCustomTheme = eigenes
+    CustomColors custom;     // Werte aus dem Theme-Editor
+    int searchHotkey = 1;    // Schnellsuche: 0 = kein Kürzel, 1 = Alt+Leer, 2 = Strg+Leer
     WidgetToggles widgets;
 };
+
+// Profil: ein gemerkter Stand von Widgets, Theme und Auto-Hide ([Profile.N] in der INI)
+struct Profile
+{
+    WidgetToggles widgets;
+    int theme = 0;
+    bool autoHide = false;
+    bool operator==(const Profile&) const = default;
+};
+inline constexpr int kProfileCount = 3;
+
+[[nodiscard]] inline const wchar_t* ProfileName(int index)
+{
+    return index == 1 ? L"Gaming" : index == 2 ? Tr(L"Aufnahme", L"Recording") : Tr(L"Arbeit", L"Work");
+}
+
+// Vorbelegung, solange nichts Eigenes gespeichert ist
+[[nodiscard]] inline Profile DefaultProfile(int index)
+{
+    Profile p;
+    if (index == 1) // Gaming: aus dem Weg, Auslastung im Blick
+    {
+        p.autoHide = true;
+        p.theme = FindTheme(L"graphite");
+        p.widgets.claude = false;
+        p.widgets.clipboard = false;
+    }
+    else if (index == 2) // Aufnahme: nichts Privates im Bild
+    {
+        p.widgets.claude = false;
+        p.widgets.clipboard = false;
+        p.widgets.media = false;
+        p.widgets.tray = false;
+        p.widgets.sysmon = false;
+    }
+    return p;
+}
 
 struct PinnedApp
 {
@@ -48,7 +92,7 @@ struct PinnedApp
 // INI-Datei in %APPDATA%\GlassDock\settings.ini (UTF-16, damit Umlaute in Pfaden gehen)
 //
 // [Dock]         IconSize=36  MaxIconSize=60  MagnifyRadius=3  HideTaskbar=1  AutoHide=0
-//                StartButton=1  Monitor=  Language=auto|de|en  Theme=system
+//                StartButton=1  Monitor=  Language=auto|de|en  Theme=system  SearchHotkey=1
 // [Pinned]       Count=2
 // [Pinned.0]     Path=C:\...\app.exe  Args=...  AUMID=...
 class Settings
@@ -64,6 +108,9 @@ public:
     void SaveMonitor(const std::wstring& device) const;
     void SaveLanguage(Language language) const;
     void SaveTheme(int theme) const;
+    void SaveCustomColors(const CustomColors& colors) const;
+    [[nodiscard]] Profile LoadProfile(int index) const;
+    void SaveProfile(int index, const Profile& profile) const;
     [[nodiscard]] const std::wstring& Path() const { return path_; }
 
     [[nodiscard]] std::vector<PinnedApp> LoadPinned() const;

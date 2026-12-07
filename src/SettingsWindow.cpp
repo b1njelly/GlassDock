@@ -27,11 +27,12 @@ constexpr float kNavH = 36.0f;
 constexpr float kNavGap = 4.0f;
 constexpr float kRowH = 44.0f;
 constexpr float kRowDetailH = 54.0f;
+constexpr float kCompactH = 40.0f; // Widget-Liste: alle auf einer Seite
 constexpr float kSliderH = 64.0f;
 constexpr float kHeaderH = 30.0f;
 constexpr float kCardGap = 12.0f;
 constexpr float kRowPad = 16.0f;
-constexpr int kPageCount = 4;
+constexpr int kPageCount = 6;
 
 D2D1_COLOR_F Mix(D2D1_COLOR_F a, D2D1_COLOR_F b, float t)
 {
@@ -52,6 +53,10 @@ bool IsToggle(SettingId id)
     case SettingId::WidgetMedia:
     case SettingId::WidgetSysMon:
     case SettingId::WidgetClipboard:
+    case SettingId::WidgetTimer:
+    case SettingId::WidgetNotes:
+    case SettingId::WidgetMic:
+    case SettingId::WidgetAwake:
     case SettingId::WidgetStatus:
     case SettingId::WidgetClock:
     case SettingId::WidgetTray:
@@ -168,6 +173,15 @@ void SettingsWindow::BuildRows()
         rows_.push_back(std::move(row));
         y += h;
     };
+    const auto compact = [&](SettingId id, const wchar_t* label) {
+        toggle(id, label);
+        Row& row = rows_.back();
+        const float shrink = (kRowH - kCompactH) / 2.0f;
+        row.rect.bottom -= 2.0f * shrink;
+        row.control.top -= shrink;
+        row.control.bottom -= shrink;
+        y -= 2.0f * shrink;
+    };
     const auto slider = [&](SettingId id, const wchar_t* label, int min, int max, int step) {
         Row row;
         row.kind = Kind::Slider;
@@ -215,13 +229,17 @@ void SettingsWindow::BuildRows()
     {
     case Page::Widgets:
         header(Tr(L"Im Dock anzeigen", L"Show in dock"));
-        toggle(SettingId::WidgetClaude, Tr(L"Claude-Status", L"Claude status"), Tr(L"Zeigt, ob Claude Code arbeitet oder auf dich wartet", L"Shows whether Claude Code is working or waiting"));
-        toggle(SettingId::WidgetMedia, Tr(L"Musik", L"Music"), Tr(L"Titel und Steuerung der aktuellen Wiedergabe", L"Title and controls for what is playing"));
-        toggle(SettingId::WidgetSysMon, Tr(L"Systemmonitor", L"System monitor"), Tr(L"Live-Auslastung von CPU und RAM", L"Live CPU and RAM usage"));
-        toggle(SettingId::WidgetClipboard, Tr(L"Zwischenablage-Verlauf", L"Clipboard history"), Tr(L"Die letzten 10 kopierten Texte", L"The last 10 copied texts"));
-        toggle(SettingId::WidgetStatus, Tr(L"WLAN, Lautstärke, Akku", L"Wi-Fi, volume, battery"));
-        toggle(SettingId::WidgetClock, Tr(L"Uhr", L"Clock"));
-        toggle(SettingId::WidgetTray, Tr(L"Infobereich", L"Notification area"), Tr(L"Symbole aus dem Windows-Infobereich", L"Icons from the Windows notification area"));
+        compact(SettingId::WidgetClaude, Tr(L"Claude-Status", L"Claude status"));
+        compact(SettingId::WidgetMedia, Tr(L"Musik", L"Music"));
+        compact(SettingId::WidgetSysMon, Tr(L"Systemmonitor", L"System monitor"));
+        compact(SettingId::WidgetClipboard, Tr(L"Zwischenablage-Verlauf", L"Clipboard history"));
+        compact(SettingId::WidgetNotes, Tr(L"Notizen", L"Notes"));
+        compact(SettingId::WidgetTimer, L"Timer");
+        compact(SettingId::WidgetAwake, Tr(L"Wach bleiben", L"Keep awake"));
+        compact(SettingId::WidgetMic, Tr(L"Mikrofon stumm", L"Mute microphone"));
+        compact(SettingId::WidgetStatus, Tr(L"WLAN, Lautstärke, Akku", L"Wi-Fi, volume, battery"));
+        compact(SettingId::WidgetClock, Tr(L"Uhr", L"Clock"));
+        compact(SettingId::WidgetTray, Tr(L"Infobereich", L"Notification area"));
         break;
     case Page::Dock:
         header(Tr(L"Größe", L"Size"));
@@ -236,20 +254,60 @@ void SettingsWindow::BuildRows()
         break;
     case Page::Themes:
         header(Tr(L"Farbschema", L"Color scheme"));
-        for (int i = 0; i < kThemeCount; ++i)
+        for (int i = 0; i <= kCustomTheme; ++i)
         {
             const bool active = state_.dock.theme == i;
-            button(SettingId::Theme, kThemes[i].Name(), L"", active ? Tr(L"Aktiv ✓", L"Active ✓") : Tr(L"Wählen", L"Apply"));
+            button(SettingId::Theme, ThemeAt(i).Name(), L"", active ? Tr(L"Aktiv ✓", L"Active ✓") : Tr(L"Wählen", L"Apply"));
             rows_.back().value = i;
             rows_.back().swatch = true;
         }
         break;
+    case Page::Editor:
+        header(Tr(L"Glas", L"Glass"));
+        slider(SettingId::CustomHue, Tr(L"Farbton", L"Hue"), 0, 359, 1);
+        slider(SettingId::CustomSaturation, Tr(L"Farbstärke", L"Saturation"), 0, 100, 1);
+        slider(SettingId::CustomBrightness, Tr(L"Helligkeit", L"Brightness"), 0, 100, 1);
+        slider(SettingId::CustomOpacity, Tr(L"Deckkraft", L"Opacity"), kMinOpacity, kMaxOpacity, 1);
+        header(Tr(L"Akzent", L"Accent"));
+        slider(SettingId::CustomAccent, Tr(L"Farbton der Akzentfarbe", L"Accent hue"), 0, 359, 1);
+        button(SettingId::CustomReset, Tr(L"Zurücksetzen", L"Reset"), L"", Tr(L"Standard", L"Default"));
+        break;
+    case Page::Profiles:
+    {
+        const DockSettings& d = state_.dock;
+        const Profile current{d.widgets, d.theme, d.autoHide};
+        header(Tr(L"Wechseln", L"Switch"));
+        for (int i = 0; i < kProfileCount; ++i)
+        {
+            const Profile& p = state_.profiles[static_cast<std::size_t>(i)];
+            const WidgetToggles& w = p.widgets;
+            const int count = w.tray + w.media + w.claude + w.sysmon + w.clipboard + w.timer + w.status + w.clock +
+                              w.notes + w.awake + w.mic;
+            std::wstring detail = std::wstring(ThemeAt(p.theme).Name()) + L" · " + std::to_wstring(count) + L" Widgets";
+            if (p.autoHide)
+                detail += Tr(L" · blendet sich aus", L" · auto-hide");
+            button(SettingId::ProfileApply, ProfileName(i), detail.c_str(),
+                   p == current ? Tr(L"Aktiv ✓", L"Active ✓") : Tr(L"Wählen", L"Apply"));
+            rows_.back().value = i;
+        }
+        header(Tr(L"Jetzigen Stand speichern als", L"Save current setup as"));
+        for (int i = 0; i < kProfileCount; ++i)
+        {
+            button(SettingId::ProfileSave, ProfileName(i), L"", Tr(L"Speichern", L"Save"));
+            rows_.back().value = i;
+        }
+        break;
+    }
     case Page::General:
     {
         header(L"System");
         segmented(SettingId::Language, Tr(L"Sprache", L"Language"), {L"Auto", L"Deutsch", L"English"});
         toggle(SettingId::Autostart, Tr(L"Mit Windows starten", L"Start with Windows"));
         toggle(SettingId::HideTaskbar, Tr(L"Windows-Taskleiste ausblenden", L"Hide Windows taskbar"), Tr(L"Das Dock ersetzt die Taskleiste", L"The dock replaces the taskbar"));
+        segmented(SettingId::SearchHotkey,
+                  state_.searchHotkeyTaken ? Tr(L"Belegt!", L"In use!")
+                                           : Tr(L"Suche", L"Search"),
+                  {Tr(L"Aus", L"Off"), Tr(L"Alt+Leer", L"Alt+Space"), Tr(L"Strg+Leer", L"Ctrl+Space")});
         if (state_.monitors.size() > 1)
         {
             std::vector<std::wstring> names;
@@ -285,6 +343,10 @@ int SettingsWindow::Value(SettingId id) const
     case SettingId::WidgetMedia: return d.widgets.media;
     case SettingId::WidgetSysMon: return d.widgets.sysmon;
     case SettingId::WidgetClipboard: return d.widgets.clipboard;
+    case SettingId::WidgetTimer: return d.widgets.timer;
+    case SettingId::WidgetNotes: return d.widgets.notes;
+    case SettingId::WidgetMic: return d.widgets.mic;
+    case SettingId::WidgetAwake: return d.widgets.awake;
     case SettingId::WidgetStatus: return d.widgets.status;
     case SettingId::WidgetClock: return d.widgets.clock;
     case SettingId::WidgetTray: return d.widgets.tray;
@@ -293,7 +355,13 @@ int SettingsWindow::Value(SettingId id) const
         return d.iconSize > 0 ? std::clamp(static_cast<int>(std::lround(d.maxIconSize * 100.0 / d.iconSize)), 100, 200)
                               : 100;
     case SettingId::HoverMode: return d.hoverHill ? 0 : 1;
+    case SettingId::CustomHue: return d.custom.hue;
+    case SettingId::CustomSaturation: return d.custom.saturation;
+    case SettingId::CustomBrightness: return d.custom.brightness;
+    case SettingId::CustomOpacity: return d.custom.opacity;
+    case SettingId::CustomAccent: return d.custom.accent;
     case SettingId::Language: return static_cast<int>(d.language);
+    case SettingId::SearchHotkey: return d.searchHotkey;
     case SettingId::GenieSpeed: return d.genieMinimizeMs;
     case SettingId::AutoHide: return d.autoHide;
     case SettingId::StartButton: return d.showStart;
@@ -316,6 +384,11 @@ std::wstring SettingsWindow::ValueText(const Row& row) const
     switch (row.id)
     {
     case SettingId::IconSize: return std::to_wstring(v) + L" px";
+    case SettingId::CustomHue:
+    case SettingId::CustomAccent: return std::to_wstring(v) + L"°";
+    case SettingId::CustomSaturation:
+    case SettingId::CustomBrightness:
+    case SettingId::CustomOpacity: return std::to_wstring(v) + L" %";
     case SettingId::Magnify: return std::to_wstring(v) + L" %";
     case SettingId::GenieSpeed: return std::to_wstring(v) + L" ms";
     default: return std::to_wstring(v);
@@ -589,8 +662,8 @@ void SettingsWindow::Draw()
         // Seitenleiste
         fill(D2D1::RectF(10.0f, kTitleH, kSidebarW - 6.0f, kHeight - 10.0f), 10.0f,
              dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.04f) : D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.035f));
-        const wchar_t* const navText[] = {L"Widgets", L"Dock", L"Themes", Tr(L"Allgemein", L"General")};
-        static constexpr const wchar_t* kNavIcon[] = {L"\xF0E2", L"\xE7F4", L"\xE790", L"\xE713"};
+        const wchar_t* const navText[] = {L"Widgets", L"Dock", L"Themes", L"Editor", Tr(L"Profile", L"Profiles"), Tr(L"Allgemein", L"General")};
+        static constexpr const wchar_t* kNavIcon[] = {L"\xF0E2", L"\xE7F4", L"\xE790", L"\xE70F", L"\xE748", L"\xE713"};
         for (int i = 0; i < kPageCount; ++i)
         {
             const float top = kNavTop + static_cast<float>(i) * (kNavH + kNavGap);
@@ -694,7 +767,7 @@ void SettingsWindow::DrawRow(const Row& row, std::size_t index, ID2D1SolidColorB
     float labelInset = 0.0f;
     if (row.swatch)
     {
-        const gd::Theme& theme = kThemes[row.value];
+        const gd::Theme& theme = ThemeAt(row.value);
         const D2D1_POINT_2F center = D2D1::Point2F(r.left + kRowPad + 9.0f, (r.top + r.bottom) / 2.0f);
         brush->SetColor(theme.followSystem ? D2D1::ColorF(0.5f, 0.5f, 0.55f, 1.0f) : theme.tint);
         dc_->FillEllipse(D2D1::Ellipse(center, 9.0f, 9.0f), brush);
@@ -746,6 +819,21 @@ void SettingsWindow::DrawRow(const Row& row, std::size_t index, ID2D1SolidColorB
         const float y = c.top;
         fill(D2D1::RectF(c.left, y - 2.0f, c.right, y + 2.0f), 2.0f, off);
         fill(D2D1::RectF(c.left, y - 2.0f, x, y + 2.0f), 2.0f, Fade(CurrentTheme().accent, alpha));
+        if (row.id == SettingId::CustomHue || row.id == SettingId::CustomAccent)
+        {
+            // Farbton-Regler zeigen den Farbkreis als Spur
+            D2D1_GRADIENT_STOP stops[7];
+            for (int i = 0; i < 7; ++i)
+                stops[i] = {static_cast<float>(i) / 6.0f, Hsv(static_cast<float>(i) * 60.0f, 0.75f, 0.95f)};
+            ComPtr<ID2D1GradientStopCollection> collection;
+            ComPtr<ID2D1LinearGradientBrush> rainbow;
+            if (SUCCEEDED(dc_->CreateGradientStopCollection(stops, ARRAYSIZE(stops), &collection)) &&
+                SUCCEEDED(dc_->CreateLinearGradientBrush(
+                    D2D1::LinearGradientBrushProperties(D2D1::Point2F(c.left, y), D2D1::Point2F(c.right, y)),
+                    collection.Get(), &rainbow)))
+                dc_->FillRoundedRectangle(
+                    D2D1::RoundedRect(D2D1::RectF(c.left, y - 3.0f, c.right, y + 3.0f), 3.0f, 3.0f), rainbow.Get());
+        }
         const bool active = enabled && (static_cast<int>(index) == dragRow_ || hovered);
         const float knobR = active ? 9.5f : 8.5f;
         brush->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.22f * alpha));
@@ -951,7 +1039,9 @@ LRESULT SettingsWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
             {
                 if (row.id == SettingId::Exit)
                     Close();
-                Set(row.id, row.id == SettingId::Theme ? row.value : 1, true);
+                const bool indexed = row.id == SettingId::Theme || row.id == SettingId::ProfileApply ||
+                                     row.id == SettingId::ProfileSave;
+                Set(row.id, indexed ? row.value : 1, true);
             }
             break;
         default:

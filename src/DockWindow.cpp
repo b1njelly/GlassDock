@@ -9,6 +9,7 @@
 
 #include <dwmapi.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <shellscalingapi.h>
 #include <windowsx.h>
 
@@ -86,6 +87,8 @@ bool DockWindow::Create(HINSTANCE instance, BackdropMode preferredBackdrop)
         Log(L"Genie-Fenster konnte nicht erstellt werden: %lu", GetLastError());
     if (!menu_.Create(instance_, preferredBackdrop))
         Log(L"Menü-Fenster konnte nicht erstellt werden: %lu", GetLastError());
+    if (!search_.Create(instance_, preferredBackdrop, [this] { trimPending_ = true; }))
+        Log(L"Suchfenster konnte nicht erstellt werden: %lu", GetLastError());
     if (!settingsWindow_.Create(instance_, preferredBackdrop,
                                 {[this] { return BuildSettingsState(); },
                                  [this](SettingId id, int value, bool commit) { OnSettingChanged(id, value, commit); }}))
@@ -97,6 +100,18 @@ bool DockWindow::Create(HINSTANCE instance, BackdropMode preferredBackdrop)
     // Erst angeheftete Apps (feste Reihenfolge), dann die laufenden dazu
     LoadPinned();
     dock_ = settings_.LoadDock();
+    // Erst jetzt steht der Einstellungsordner fest (LoadPinned legt ihn an)
+    std::wstring notesFile = settings_.Path();
+    notesFile.erase(notesFile.find_last_of(L'\\') + 1);
+    if (!notes_.Create(
+            instance_, preferredBackdrop, notesFile + L"notes.txt",
+            [this] {
+                widgets_.SetNotesCount(notes_.OpenCount());
+                RequestFrame();
+            },
+            [this] { trimPending_ = true; }))
+        Log(L"Notizen-Fenster konnte nicht erstellt werden: %lu", GetLastError());
+    widgets_.SetNotesCount(notes_.OpenCount());
     if (!tracker_.Start(hwnd_, &model_, [this] { OnModelChanged(); }, [this](HWND h) { OnFlash(h); }))
         Log(L"WindowTracker konnte nicht gestartet werden");
     view_.Sync(model_.Items(), false);
@@ -486,6 +501,8 @@ LRESULT DockWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
             SampleSystem();
         else if (wParam == kUsageTimer)
             claude_.RefreshUsage();
+        else if (wParam == kCountdownTimer)
+            UpdateCountdown();
         return 0;
 
     case ClaudeService::kChangedMessage:
@@ -583,6 +600,13 @@ LRESULT DockWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
     case kOpenSettingsMessage:
         OpenSettings(SettingsWindow::Page::Widgets);
         return 0;
+    case kOpenSearchMessage:
+        ToggleSearch();
+        return 0;
+    case WM_HOTKEY:
+        if (wParam == kSearchHotkeyId)
+            ToggleSearch();
+        return 0;
     case kAppBarMessage:
         // Explorer meldet: Vollbild-App erscheint/verschwindet bzw. Appbars haben sich verschoben
         if (wParam == ABN_FULLSCREENAPP)
@@ -623,6 +647,11 @@ LRESULT DockWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
 
     case WM_DESTROY:
         RevokeDragDrop(hwnd_);
+        search_.Close();
+        notes_.Close();
+        SetKeepAwake(false);
+        if (searchHotkeyActive_ != 0)
+            UnregisterHotKey(hwnd_, kSearchHotkeyId);
         HidePreview();
         ReleaseTaskbarList();
         StopWatchingForeground();
@@ -631,6 +660,7 @@ LRESULT DockWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
         KillTimer(hwnd_, kClaudeExpiryTimer);
         KillTimer(hwnd_, kClaudeSpinTimer);
         KillTimer(hwnd_, kSysMonTimer);
+        KillTimer(hwnd_, kCountdownTimer);
         claude_.Stop();
         clipboard_.Stop();
         media_.Stop();
@@ -1058,12 +1088,14 @@ void DockWindow::ApplyDockSettings()
     view_.SetHillMode(dock_.hoverHill);
     view_.SetShowStart(dock_.showStart);
     SetLanguage(dock_.language); // vor den Widgets: sie messen Textbreiten
+    SetCustomColors(dock_.custom);
     SetTheme(dock_.theme);
     ApplyTheme(); // Hell/Dunkel aus dem Theme bzw. von Windows
     widgets_.SetMetrics(view_.GetMetrics());
     widgets_.SetToggles(dock_.widgets);
     ApplyWidgetServices();
     genie_.SetDurations(dock_.genieMinimizeMs, dock_.genieRestoreMs);
+    ApplySearchHotkey();
 
     if (dock_.hideTaskbar && !taskbar_.IsHiding())
         HideTaskbar();
@@ -1075,6 +1107,51 @@ void DockWindow::ApplyDockSettings()
     UpdateReveal();
     RequestFrame();
     settingsWindow_.Refresh();
+}
+
+void DockWindow::ApplySearchHotkey()
+{
+    // Auch erneut versuchen, wenn das Kürzel belegt war (das andere Programm kann weg sein)
+    if (searchHotkeyActive_ == dock_.searchHotkey && !searchHotkeyTaken_)
+        return;
+    if (searchHotkeyActive_ != 0)
+        UnregisterHotKey(hwnd_, kSearchHotkeyId);
+    searchHotkeyActive_ = 0;
+    searchHotkeyTaken_ = false;
+    if (dock_.searchHotkey == 0)
+        return;
+    const UINT modifier = dock_.searchHotkey == 2 ? MOD_CONTROL : MOD_ALT;
+    if (RegisterHotKey(hwnd_, kSearchHotkeyId, modifier | MOD_NOREPEAT, VK_SPACE))
+        searchHotkeyActive_ = dock_.searchHotkey;
+    else
+        searchHotkeyTaken_ = true;
+}
+
+void DockWindow::ToggleSearch()
+{
+    if (search_.IsOpen())
+    {
+        search_.Close();
+        return;
+    }
+    if (menu_.IsOpen())
+        menu_.Cancel();
+    HidePreview();
+    search_.Open(dark_, renderer_.Context(), renderer_.Device(), renderer_.Composition());
+}
+
+void DockWindow::ApplyProfile(int index)
+{
+    if (index < 0 || index >= kProfileCount)
+        return;
+    const Profile p = settings_.LoadProfile(index);
+    dock_.widgets = p.widgets;
+    dock_.theme = p.theme;
+    dock_.autoHide = p.autoHide;
+    settings_.SaveWidgets(dock_.widgets);
+    settings_.SaveTheme(dock_.theme);
+    settings_.SaveFlag(L"AutoHide", dock_.autoHide);
+    ApplyDockSettings();
 }
 
 MenuState DockWindow::BuildMenuState() const
@@ -1112,6 +1189,23 @@ UINT DockWindow::ShowGlassMenu(const std::vector<GlassMenuItem>& items, POINT an
     trimPending_ = true;
     return id;
 }
+
+namespace {
+
+const KNOWNFOLDERID* const kQuickFolders[] = {&FOLDERID_Downloads, &FOLDERID_Desktop, &FOLDERID_Documents,
+                                              &FOLDERID_Pictures};
+
+std::wstring QuickFolderPathFor(std::size_t which)
+{
+    std::wstring path;
+    PWSTR raw = nullptr;
+    if (which < ARRAYSIZE(kQuickFolders) && SUCCEEDED(SHGetKnownFolderPath(*kQuickFolders[which], 0, nullptr, &raw)))
+        path = raw;
+    CoTaskMemFree(raw);
+    return path;
+}
+
+} // namespace
 
 void DockWindow::ShowDockMenu(POINT point)
 {
@@ -1170,7 +1264,14 @@ void DockWindow::ShowDockMenuPage(POINT point, MenuPage page)
             add(C::TaskManager, Tr(L"Task-Manager", L"Task Manager"));
             separator();
             add(C::PageWidgets, Tr(L"Widgets anpassen  ›", L"Customize widgets  ›"));
+            add(C::PageFolders, Tr(L"Ordner anheften  ›", L"Pin folders  ›"));
+            add(C::Search, Tr(L"Suchen …", L"Search …"));
             add(C::OpenSettings, Tr(L"Einstellungen …", L"Settings …"));
+            separator();
+            header(Tr(L"Profil", L"Profile"));
+            for (int i = 0; i < kProfileCount; ++i)
+                add(static_cast<C>(id(C::ProfileFirst) + static_cast<UINT>(i)), ProfileName(i), true,
+                    settings_.LoadProfile(i) == CurrentProfile());
             separator();
             add(C::ToggleTaskbar, state.taskbarHidden ? Tr(L"Windows-Taskleiste wiederherstellen", L"Restore Windows taskbar") : Tr(L"Windows-Taskleiste ausblenden", L"Hide Windows taskbar"));
             add(C::ToggleAutostart, Tr(L"Mit Windows starten", L"Start with Windows"), true, state.autostart);
@@ -1191,6 +1292,20 @@ void DockWindow::ShowDockMenuPage(POINT point, MenuPage page)
             add(C::Exit, Tr(L"GlassDock beenden", L"Quit GlassDock"));
             items.back().danger = true;
         }
+        else if (page == MenuPage::Folders)
+        {
+            add(C::Back, Tr(L"‹  Zurück", L"‹  Back"));
+            separator();
+            const wchar_t* const names[] = {L"Downloads", L"Desktop", Tr(L"Dokumente", L"Documents"), Tr(L"Bilder", L"Pictures")};
+            for (std::size_t i = 0; i < ARRAYSIZE(names); ++i)
+            {
+                const int found = ModelIndexForKey(AppIdentity::Make(QuickFolderPathFor(i), {}).key);
+                add(static_cast<C>(id(C::FolderFirst) + static_cast<UINT>(i)), names[i], true,
+                    found >= 0 && model_.Items()[static_cast<std::size_t>(found)].pinned);
+            }
+            separator();
+            header(Tr(L"Andere Ordner aufs Dock ziehen", L"Drag other folders onto the dock"));
+        }
         else if (page == MenuPage::Widgets)
         {
             const WidgetToggles& w = dock_.widgets;
@@ -1201,6 +1316,10 @@ void DockWindow::ShowDockMenuPage(POINT point, MenuPage page)
             add(C::WidgetMedia, Tr(L"Musik", L"Music"), true, w.media);
             add(C::WidgetSysMon, Tr(L"Systemmonitor (CPU / RAM)", L"System monitor (CPU / RAM)"), true, w.sysmon);
             add(C::WidgetClipboard, Tr(L"Zwischenablage-Verlauf", L"Clipboard history"), true, w.clipboard);
+            add(C::WidgetTimer, L"Timer", true, w.timer);
+            add(C::WidgetNotes, Tr(L"Notizen", L"Notes"), true, w.notes);
+            add(C::WidgetMic, Tr(L"Mikrofon stumm", L"Mute microphone"), true, w.mic);
+            add(C::WidgetAwake, Tr(L"Wach bleiben", L"Keep awake"), true, w.awake);
             add(C::WidgetStatus, Tr(L"WLAN, Lautstärke, Akku", L"Wi-Fi, volume, battery"), true, w.status);
             add(C::WidgetClock, Tr(L"Uhr", L"Clock"), true, w.clock);
             add(C::WidgetTray, Tr(L"Infobereich (Tray-Symbole)", L"Notification area (tray icons)"), true, w.tray);
@@ -1212,6 +1331,11 @@ void DockWindow::ShowDockMenuPage(POINT point, MenuPage page)
         if (command == C::PageWidgets)
         {
             page = MenuPage::Widgets;
+            continue;
+        }
+        if (command == C::PageFolders)
+        {
+            page = MenuPage::Folders;
             continue;
         }
         if (command == C::Back)
@@ -1250,6 +1374,10 @@ void DockWindow::ShowWidgetMenu(WidgetHit kind, POINT point)
     case WidgetHit::Claude: name = Tr(L"Claude-Status", L"Claude status"); break;
     case WidgetHit::SysMon: name = Tr(L"Systemmonitor", L"System monitor"); break;
     case WidgetHit::Clipboard: name = Tr(L"Zwischenablage", L"Clipboard"); break;
+    case WidgetHit::Timer: name = L"Timer"; break;
+    case WidgetHit::Notes: name = Tr(L"Notizen", L"Notes"); break;
+    case WidgetHit::Mic: name = Tr(L"Mikrofon", L"Microphone"); break;
+    case WidgetHit::Awake: name = Tr(L"Wach bleiben", L"Keep awake"); break;
     default: break;
     }
 
@@ -1304,6 +1432,10 @@ void DockWindow::ShowWidgetMenu(WidgetHit kind, POINT point)
         case WidgetHit::Claude: w.claude = false; break;
         case WidgetHit::SysMon: w.sysmon = false; break;
         case WidgetHit::Clipboard: w.clipboard = false; break;
+        case WidgetHit::Timer: w.timer = false; break;
+        case WidgetHit::Notes: w.notes = false; break;
+        case WidgetHit::Mic: w.mic = false; break;
+        case WidgetHit::Awake: w.awake = false; break;
         default: break;
         }
         settings_.SaveWidgets(w);
@@ -1327,6 +1459,20 @@ void DockWindow::HandleMenuCommand(Tray::Command command)
             settings_.SaveMonitor(dock_.monitor);
             ApplyDockSettings();
         }
+        return;
+    }
+
+    if (value >= static_cast<UINT>(Tray::Command::FolderFirst) &&
+        value < static_cast<UINT>(Tray::Command::FolderFirst) + 4)
+    {
+        ToggleKnownFolder(value - static_cast<UINT>(Tray::Command::FolderFirst));
+        return;
+    }
+
+    if (value >= static_cast<UINT>(Tray::Command::ProfileFirst) &&
+        value < static_cast<UINT>(Tray::Command::ProfileFirst) + kProfileCount)
+    {
+        ApplyProfile(static_cast<int>(value - static_cast<UINT>(Tray::Command::ProfileFirst)));
         return;
     }
 
@@ -1375,6 +1521,10 @@ void DockWindow::HandleMenuCommand(Tray::Command command)
     case Tray::Command::WidgetClipboard:
     case Tray::Command::WidgetStatus:
     case Tray::Command::WidgetClock:
+    case Tray::Command::WidgetTimer:
+    case Tray::Command::WidgetNotes:
+    case Tray::Command::WidgetMic:
+    case Tray::Command::WidgetAwake:
     {
         WidgetToggles& w = dock_.widgets;
         bool* flag = nullptr;
@@ -1385,6 +1535,10 @@ void DockWindow::HandleMenuCommand(Tray::Command command)
         case Tray::Command::WidgetClaude: flag = &w.claude; break;
         case Tray::Command::WidgetSysMon: flag = &w.sysmon; break;
         case Tray::Command::WidgetClipboard: flag = &w.clipboard; break;
+        case Tray::Command::WidgetTimer: flag = &w.timer; break;
+        case Tray::Command::WidgetNotes: flag = &w.notes; break;
+        case Tray::Command::WidgetMic: flag = &w.mic; break;
+        case Tray::Command::WidgetAwake: flag = &w.awake; break;
         case Tray::Command::WidgetStatus: flag = &w.status; break;
         default: flag = &w.clock; break;
         }
@@ -1394,6 +1548,9 @@ void DockWindow::HandleMenuCommand(Tray::Command command)
         break;
     }
 
+    case Tray::Command::Search:
+        ToggleSearch();
+        break;
     case Tray::Command::OpenSettings:
         OpenSettings(SettingsWindow::Page::Widgets);
         break;
@@ -1416,6 +1573,9 @@ SettingsState DockWindow::BuildSettingsState() const
     const MenuState menu = BuildMenuState();
     SettingsState state;
     state.dock = dock_;
+    for (int i = 0; i < kProfileCount; ++i)
+        state.profiles[static_cast<std::size_t>(i)] = settings_.LoadProfile(i);
+    state.searchHotkeyTaken = searchHotkeyTaken_;
     state.autostart = menu.autostart;
     state.taskbarHidden = menu.taskbarHidden;
     state.monitors = menu.monitors;
@@ -1435,6 +1595,10 @@ void DockWindow::OnSettingChanged(SettingId id, int value, bool commit)
     case SettingId::WidgetMedia: widget = &d.widgets.media; break;
     case SettingId::WidgetSysMon: widget = &d.widgets.sysmon; break;
     case SettingId::WidgetClipboard: widget = &d.widgets.clipboard; break;
+    case SettingId::WidgetTimer: widget = &d.widgets.timer; break;
+    case SettingId::WidgetNotes: widget = &d.widgets.notes; break;
+    case SettingId::WidgetMic: widget = &d.widgets.mic; break;
+    case SettingId::WidgetAwake: widget = &d.widgets.awake; break;
     case SettingId::WidgetStatus: widget = &d.widgets.status; break;
     case SettingId::WidgetClock: widget = &d.widgets.clock; break;
     case SettingId::WidgetTray: widget = &d.widgets.tray; break;
@@ -1472,9 +1636,55 @@ void DockWindow::OnSettingChanged(SettingId id, int value, bool commit)
             settings_.SaveInt(L"MaxIconSize", d.maxIconSize);
         break;
     case SettingId::Theme:
-        d.theme = std::clamp(value, 0, kThemeCount - 1);
+        d.theme = std::clamp(value, 0, kCustomTheme);
         settings_.SaveTheme(d.theme);
         ApplyDockSettings();
+        break;
+    case SettingId::SearchHotkey:
+        d.searchHotkey = std::clamp(value, 0, 2);
+        settings_.SaveInt(L"SearchHotkey", d.searchHotkey);
+        ApplyDockSettings();
+        break;
+    case SettingId::CustomHue:
+    case SettingId::CustomSaturation:
+    case SettingId::CustomBrightness:
+    case SettingId::CustomOpacity:
+    case SettingId::CustomAccent:
+    case SettingId::CustomReset:
+    {
+        CustomColors& c = d.custom;
+        if (id == SettingId::CustomHue)
+            c.hue = value;
+        else if (id == SettingId::CustomSaturation)
+            c.saturation = value;
+        else if (id == SettingId::CustomBrightness)
+            c.brightness = value;
+        else if (id == SettingId::CustomOpacity)
+            c.opacity = value;
+        else if (id == SettingId::CustomAccent)
+            c.accent = value;
+        else
+            c = CustomColors{};
+        c = Clamped(c);
+        d.theme = kCustomTheme; // wer am Regler zieht, will es sehen
+        // Nur die Farben neu anwenden (ApplyDockSettings würde beim Ziehen alle Dienste anfassen)
+        SetCustomColors(c);
+        SetTheme(d.theme);
+        ApplyTheme();
+        RequestFrame();
+        if (commit)
+        {
+            settings_.SaveCustomColors(c);
+            settings_.SaveTheme(d.theme);
+        }
+        break;
+    }
+    case SettingId::ProfileApply:
+        ApplyProfile(value);
+        break;
+    case SettingId::ProfileSave:
+        if (value >= 0 && value < kProfileCount)
+            settings_.SaveProfile(value, CurrentProfile());
         break;
     case SettingId::Language:
         d.language = static_cast<Language>(std::clamp(value, 0, 2));
@@ -1834,6 +2044,21 @@ void DockWindow::HandleWidgetClick(const WidgetHitResult& hit, bool /*right*/)
     case WidgetHit::Clipboard:
         ShowClipboardMenu();
         break;
+    case WidgetHit::Timer:
+        ShowTimerMenu();
+        break;
+    case WidgetHit::Notes:
+        ToggleNotes();
+        break;
+    case WidgetHit::Mic:
+        if (status_.Info().mic)
+            status_.ToggleMicMute(); // Anzeige folgt über die Benachrichtigung
+        else
+            ShellExecuteW(hwnd_, nullptr, L"ms-settings:sound", nullptr, nullptr, SW_SHOWNORMAL);
+        break;
+    case WidgetHit::Awake:
+        SetKeepAwake(!keepAwake_);
+        break;
     default:
         break;
     }
@@ -1867,6 +2092,14 @@ void DockWindow::ApplyWidgetServices()
     }
     widgets_.SetClipboardCount(clipboard_.Entries().size());
 
+    // Ausgeblendet heißt auch aus: sonst bliebe der PC unbemerkt wach
+    if (!w.awake)
+        SetKeepAwake(false);
+    if (!w.notes)
+        notes_.Close();
+    status_.SetMicWatch(w.mic);
+    if (status_.Refresh())
+        widgets_.SetStatus(status_.Info());
     if (w.sysmon)
         SampleSystem();
     UpdateWidgetTimers();
@@ -1943,8 +2176,7 @@ void DockWindow::UpdateWidgetTimers()
 
 void DockWindow::SampleSystem()
 {
-    const SysInfo info = sysmon_.Sample();
-    widgets_.SetSysInfo(info);
+    widgets_.SetSysInfo(sysmon_.Sample());
     RequestFrame();
 }
 
@@ -2035,6 +2267,125 @@ void DockWindow::ShowTrayMenu()
     }
     RefreshHoverFromCursor();
     UpdateReveal();
+}
+
+void DockWindow::ShowTimerMenu()
+{
+    using C = Tray::Command;
+    // Abgelaufen: der erste Klick bestätigt nur
+    if (countdown_.GetState() == Countdown::State::Finished)
+    {
+        countdown_.Stop();
+        UpdateCountdown();
+        return;
+    }
+
+    std::vector<GlassMenuItem> items;
+    const auto add = [&](UINT id, std::wstring text, bool danger = false) {
+        GlassMenuItem item;
+        item.id = id;
+        item.text = std::move(text);
+        item.header = id == 0;
+        item.danger = danger;
+        items.push_back(std::move(item));
+    };
+    const Countdown::State state = countdown_.GetState();
+    if (state == Countdown::State::Idle)
+    {
+        add(0, Tr(L"Timer starten", L"Start timer"));
+        for (const int minutes : {1, 3, 5, 10, 15, 25, 45, 60})
+            add(static_cast<UINT>(C::TimerFirst) + static_cast<UINT>(minutes),
+                std::to_wstring(minutes) + Tr(L" Minuten", L" minutes"));
+        items[1].text = Tr(L"1 Minute", L"1 minute");
+    }
+    else
+    {
+        add(static_cast<UINT>(C::TimerPause),
+            state == Countdown::State::Paused ? Tr(L"Fortsetzen", L"Resume") : Tr(L"Pause", L"Pause"));
+        add(static_cast<UINT>(C::TimerAddMinute), Tr(L"+ 1 Minute", L"+ 1 minute"));
+        add(static_cast<UINT>(C::TimerStop), Tr(L"Timer abbrechen", L"Cancel timer"), true);
+    }
+
+    const D2D1_RECT_F bounds = widgets_.Bounds(WidgetHit::Timer);
+    const float scale = Scale();
+    const POINT anchor{overlayRect_.left + ToPx((bounds.left + bounds.right) / 2.0f, scale),
+                       overlayRect_.top + ToPx(bounds.top, scale) - ToPx(6.0f, scale)};
+    const UINT command = ShowGlassMenu(items, anchor);
+    RefreshHoverFromCursor();
+    UpdateReveal();
+
+    const ULONGLONG now = GetTickCount64();
+    const UINT first = static_cast<UINT>(C::TimerFirst);
+    if (command > first && command <= first + 60)
+        countdown_.Start(static_cast<std::uint64_t>(command - first) * 60 * 1000, now);
+    else if (command == static_cast<UINT>(C::TimerPause))
+    {
+        if (countdown_.GetState() == Countdown::State::Paused)
+            countdown_.Resume(now);
+        else
+            countdown_.Pause(now);
+    }
+    else if (command == static_cast<UINT>(C::TimerAddMinute))
+        countdown_.Add(60 * 1000, now);
+    else if (command == static_cast<UINT>(C::TimerStop))
+        countdown_.Stop();
+    else
+        return;
+    UpdateCountdown();
+}
+
+void DockWindow::UpdateCountdown()
+{
+    const ULONGLONG now = GetTickCount64();
+    if (countdown_.Update(now))
+    {
+        MessageBeep(MB_ICONASTERISK);
+        tray_.Notify(L"Timer", Tr(L"Die Zeit ist um.", L"Time is up."));
+    }
+
+    const Countdown::State state = countdown_.GetState();
+    std::wstring text;
+    if (state != Countdown::State::Idle)
+        text = Countdown::Text(countdown_.Remaining(now));
+    widgets_.SetTimer(state, text, countdown_.Fraction(now));
+
+    // Läuft er, genau zum nächsten Sekundenwechsel wieder aufwachen
+    if (state == Countdown::State::Running)
+        SetTimer(hwnd_, kCountdownTimer, std::max<UINT>(countdown_.NextChange(now), USER_TIMER_MINIMUM), nullptr);
+    else
+        KillTimer(hwnd_, kCountdownTimer);
+    OnWidgetsChanged();
+}
+
+void DockWindow::ToggleNotes()
+{
+    if (notes_.IsOpen())
+    {
+        notes_.Close();
+        return;
+    }
+    HidePreview();
+    const D2D1_RECT_F bounds = widgets_.Bounds(WidgetHit::Notes);
+    const float scale = Scale();
+    const POINT anchor{overlayRect_.left + ToPx((bounds.left + bounds.right) / 2.0f, scale),
+                       overlayRect_.top + ToPx(bounds.top, scale) - ToPx(10.0f, scale)};
+    notes_.Open(anchor, dpi_, dark_, renderer_.Context(), renderer_.Device(), renderer_.Composition());
+}
+
+void DockWindow::SetKeepAwake(bool on)
+{
+    if (on == keepAwake_)
+        return;
+    // Gilt für diesen Thread und endet spätestens mit dem Prozess
+    const EXECUTION_STATE flags = on ? ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED : ES_CONTINUOUS;
+    if (SetThreadExecutionState(flags) == 0)
+    {
+        Log(L"SetThreadExecutionState fehlgeschlagen");
+        return;
+    }
+    keepAwake_ = on;
+    widgets_.SetAwake(on);
+    RequestFrame();
 }
 
 void DockWindow::ShowClipboardMenu()
@@ -2233,6 +2584,12 @@ void DockWindow::ActivateItem(std::size_t index)
     if (index >= items.size())
         return;
 
+    if (!items[index].IsRunning() && items[index].id.aumid.empty() && IsDirectory(items[index].id.exePath))
+    {
+        ShowFolderMenu(index);
+        return;
+    }
+
     if (!items[index].IsRunning())
     {
         // Angeheftet, aber nicht gestartet -> starten
@@ -2401,7 +2758,10 @@ void DockWindow::ShowItemMenu(std::size_t index)
     std::vector<GlassMenuItem> items;
 
     // Sprungliste wie in der Taskleiste (nur jetzt laden, danach wieder freigeben)
-    std::vector<JumpCategory> jumpList = LoadJumpList(ResolveAppId(item), kJumpListItems);
+    const bool isFolder = item.id.aumid.empty() && IsDirectory(item.id.exePath);
+    std::vector<JumpCategory> jumpList;
+    if (!isFolder)
+        jumpList = LoadJumpList(ResolveAppId(item), kJumpListItems);
     std::vector<const JumpEntry*> jumpEntries;
     for (const JumpCategory& category : jumpList)
     {
@@ -2469,22 +2829,7 @@ void DockWindow::ShowItemMenu(std::size_t index)
         items.back().danger = true;
     }
 
-    // Menü mittig über dem Icon, nach oben aufklappend
-    const float scale = Scale();
-    int x = (overlayRect_.left + overlayRect_.right) / 2;
-    int y = overlayRect_.top;
-    const auto& visuals = view_.Items();
-    for (std::size_t i = 0; i < visuals.size() && i < lastLayout_.items.size(); ++i)
-    {
-        if (visuals[i].item.id.key != item.id.key)
-            continue;
-        const ItemGeometry& g = lastLayout_.items[i];
-        x = overlayRect_.left + ToPx(g.centerX, scale);
-        y = overlayRect_.top + ToPx(g.bottom - g.size - 4.0f, scale);
-        break;
-    }
-
-    const UINT command = ShowGlassMenu(items, POINT{x, y});
+    const UINT command = ShowGlassMenu(items, IconMenuAnchor(item.id.key));
 
     // Index kann sich verschoben haben -> Eintrag über den Schlüssel wiederfinden
     const int currentIndex = ModelIndexForKey(item.id.key);
@@ -2531,6 +2876,92 @@ void DockWindow::ShowItemMenu(std::size_t index)
     UpdateReveal();
 }
 
+POINT DockWindow::IconMenuAnchor(const std::wstring& key) const
+{
+    // Menü mittig über dem Icon, nach oben aufklappend
+    const float scale = Scale();
+    POINT anchor{(overlayRect_.left + overlayRect_.right) / 2, overlayRect_.top};
+    const auto& visuals = view_.Items();
+    for (std::size_t i = 0; i < visuals.size() && i < lastLayout_.items.size(); ++i)
+    {
+        if (visuals[i].item.id.key != key)
+            continue;
+        const ItemGeometry& g = lastLayout_.items[i];
+        anchor.x = overlayRect_.left + ToPx(g.centerX, scale);
+        anchor.y = overlayRect_.top + ToPx(g.bottom - g.size - 4.0f, scale);
+        break;
+    }
+    return anchor;
+}
+
+void DockWindow::ShowFolderMenu(std::size_t index)
+{
+    constexpr std::size_t kShown = 10;
+    constexpr std::size_t kNameLength = 44;
+    constexpr UINT kOpenFolder = 100;
+
+    // Kopie: das Modell kann sich ändern, während das Menü offen ist
+    const DockItem item = model_.Items()[index];
+    const std::wstring& folder = item.id.exePath;
+    const std::vector<FolderEntry> entries = NewestEntries(folder, kShown);
+
+    std::vector<GlassMenuItem> items;
+    std::vector<UniqueIcon> icons;
+    GlassMenuItem title;
+    title.header = true;
+    title.text = folder.substr(folder.find_last_of(L'\\') + 1);
+    if (entries.empty())
+        title.text += Tr(L" – leer", L" – empty");
+    items.push_back(std::move(title));
+    for (std::size_t i = 0; i < entries.size(); ++i)
+    {
+        GlassMenuItem entry;
+        entry.id = static_cast<UINT>(i) + 1;
+        entry.text = ShortenName(entries[i].name, kNameLength);
+        // Symbol nur nach Dateityp: lädt keine fremden Vorschau-Erweiterungen ins Dock
+        SHFILEINFOW info{};
+        if (SHGetFileInfoW(entries[i].name.c_str(),
+                           entries[i].folder ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL, &info, sizeof(info),
+                           SHGFI_ICON | SHGFI_LARGEICON | SHGFI_USEFILEATTRIBUTES) &&
+            info.hIcon)
+        {
+            icons.emplace_back(info.hIcon);
+            entry.icon = info.hIcon;
+        }
+        items.push_back(std::move(entry));
+    }
+    GlassMenuItem line;
+    line.separator = true;
+    items.push_back(std::move(line));
+    GlassMenuItem open;
+    open.id = kOpenFolder;
+    open.text = Tr(L"Ordner öffnen", L"Open folder");
+    items.push_back(std::move(open));
+
+    const UINT command = ShowGlassMenu(items, IconMenuAnchor(item.id.key));
+    if (command == kOpenFolder)
+        Launch(item);
+    else if (command >= 1 && command <= entries.size())
+        ShellExecuteW(nullptr, nullptr, entries[command - 1].path.c_str(), nullptr, folder.c_str(), SW_SHOWNORMAL);
+    RefreshHoverFromCursor();
+    UpdateReveal();
+}
+
+void DockWindow::ToggleKnownFolder(std::size_t which)
+{
+    const std::wstring path = QuickFolderPathFor(which);
+    if (path.empty())
+        return;
+    AppIdentity identity = AppIdentity::Make(path, {});
+    const int existing = ModelIndexForKey(identity.key);
+    if (existing >= 0)
+        model_.SetPinned(static_cast<std::size_t>(existing), false);
+    else
+        model_.AddPinned(std::move(identity), {});
+    SavePinned();
+    OnModelChanged();
+}
+
 void DockWindow::LoadPinned()
 {
     if (!settings_.Initialize())
@@ -2557,6 +2988,8 @@ void DockWindow::SavePinned() const
 
 bool DockWindow::IsPinnableFile(const std::vector<std::wstring>& files)
 {
+    if (files.size() == 1 && IsDirectory(files.front()))
+        return true;
     if (files.size() != 1 || files.front().size() < 5)
         return false;
     const wchar_t* ext = files.front().c_str() + files.front().size() - 4;
@@ -2588,6 +3021,7 @@ DWORD DockWindow::OnFileDragOver(POINT screen, const std::vector<std::wstring>& 
         springDone_ = false;
     }
 
+    const bool folderDrag = files.size() == 1 && IsDirectory(files.front());
     if (hit >= 0 && static_cast<std::size_t>(hit) < model_.Items().size())
     {
         // Länger auf dem Icon halten: App nach vorne holen, um die Datei direkt in ihr Fenster
@@ -2598,10 +3032,10 @@ DWORD DockWindow::OnFileDragOver(POINT screen, const std::vector<std::wstring>& 
             springDone_ = true;
             ActivateWindow(item.MostRecentWindow());
         }
-        return DROPEFFECT_COPY;
+        return item.id.aumid.empty() && IsDirectory(item.id.exePath) ? DROPEFFECT_NONE : DROPEFFECT_COPY;
     }
     // Programm oder Verknüpfung auf eine freie Stelle: anheften
-    if (hit == -1 && IsPinnableFile(files))
+    if ((hit == -1 || (folderDrag && hit < 0)) && IsPinnableFile(files))
         return DROPEFFECT_LINK;
     return DROPEFFECT_NONE;
 }
@@ -2636,13 +3070,17 @@ void DockWindow::HandlePendingDrop()
     POINT client = pendingDropPoint_;
     ScreenToClient(hwnd_, &client);
     const LPARAM lParam = MAKELPARAM(client.x, client.y);
-    if (WidgetHitAt(lParam).kind != WidgetHit::None)
+    const bool folderDrop = files.size() == 1 && IsDirectory(files.front());
+    const bool onWidget = WidgetHitAt(lParam).kind != WidgetHit::None;
+    if (onWidget && !folderDrop)
         return;
-    const int hit = HitAt(lParam);
+    const int hit = onWidget ? -1 : HitAt(lParam);
 
     if (hit >= 0 && static_cast<std::size_t>(hit) < model_.Items().size())
     {
         const DockItem item = model_.Items()[static_cast<std::size_t>(hit)]; // Kopie
+        if (item.id.aumid.empty() && IsDirectory(item.id.exePath))
+            return;
         if (OpenFilesWith(item.id, item.arguments, files) && !item.IsRunning())
         {
             view_.StartLaunchBounce(item.id.key, anim::Now());
@@ -2651,12 +3089,14 @@ void DockWindow::HandlePendingDrop()
         return;
     }
 
-    if (hit != -1 || !IsPinnableFile(files))
+    if ((hit != -1 && !(folderDrop && hit < 0)) || !IsPinnableFile(files))
         return;
     std::wstring exePath;
     std::wstring arguments;
     std::wstring aumid;
-    if (!ResolveAppFile(files.front(), exePath, arguments, aumid))
+    if (folderDrop)
+        exePath = files.front();
+    else if (!ResolveAppFile(files.front(), exePath, arguments, aumid))
         return;
     AppIdentity identity = AppIdentity::Make(std::move(exePath), std::move(aumid));
     if (const int existing = ModelIndexForKey(identity.key); existing >= 0)
