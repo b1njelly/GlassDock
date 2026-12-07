@@ -9,6 +9,17 @@ One ~640 KB `.exe`, no installer, no admin rights, **0 % CPU when idle**.
   <a href="../../releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/b1njelly/GlassDock?style=for-the-badge&label=Download&color=5AA2FF"></a>
 </p>
 
+## ✨ New in 1.1
+
+<img src="docs/settings.gif" width="560" alt="Settings window: turning a widget off and resizing the dock, applied live">
+
+- **Settings window** in the dock's glass style: switches and sliders for widgets, icon size, magnification, genie speed, auto-hide and more, all applied live. Right-click the dock → *Einstellungen …*, or run `GlassDock.exe --settings`.
+- **New widgets:** Claude Code status (*working*, *waiting for you*, *done*), live CPU & RAM, and clipboard history (last 10 texts, one click to paste).
+
+![The new widgets: Claude status, CPU and RAM, clipboard history](docs/widgets.png)
+
+[All changes in the release notes →](../../releases/tag/v1.1.0)
+
 ![GlassDock](docs/dock.png)
 
 **Hover hill**

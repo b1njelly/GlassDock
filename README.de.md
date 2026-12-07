@@ -11,6 +11,17 @@ Die EXE hat rund 640 KB und läuft ohne Installation und ohne Admin-Rechte.
   <a href="../../releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/b1njelly/GlassDock?style=for-the-badge&label=Download&color=5AA2FF"></a>
 </p>
 
+## ✨ Neu in 1.1
+
+<img src="docs/settings.gif" width="560" alt="Einstellungsfenster: ein Widget ausschalten und die Dock-Größe ändern, sofort sichtbar">
+
+- **Einstellungsfenster** im Glas-Look des Docks: Schalter und Regler für Widgets, Symbolgröße, Vergrößerung, Genie-Tempo, automatisches Ausblenden und mehr. Jede Änderung wirkt sofort. Rechtsklick aufs Dock → *Einstellungen …* oder `GlassDock.exe --settings`.
+- **Neue Widgets:** Claude-Code-Status (*arbeitet*, *wartet auf dich*, *fertig*), CPU und RAM live, Zwischenablage-Verlauf (die letzten 10 Texte, ein Klick fügt ein).
+
+![Die neuen Widgets: Claude-Status, CPU und RAM, Zwischenablage-Verlauf](docs/widgets.png)
+
+[Alle Änderungen in den Release-Notes →](../../releases/tag/v1.1.0)
+
 ## Features
 
 - **Glas-Optik:** Blur hinter dem Dock (Acrylic), abgerundet, folgt dem dunklen oder hellen Systemmodus.
