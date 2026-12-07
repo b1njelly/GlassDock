@@ -1,6 +1,7 @@
 #include "GlassMenu.h"
 
 #include "IconCache.h"
+#include "GlassPanel.h"
 #include "Theme.h"
 #include "Win32Util.h"
 
@@ -307,19 +308,11 @@ void GlassMenu::Draw()
     dc_->CreateSolidColorBrush(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f), &brush);
     if (brush)
     {
-        const float radius = backdrop_.CornerRadiusDip();
-        const D2D1_ROUNDED_RECT shape =
-            D2D1::RoundedRect(D2D1::RectF(0.5f, 0.5f, width_ - 0.5f, height_ - 0.5f), radius, radius);
-
         if (IsGrid())
             DrawTiles(brush.Get());
         else
         {
-        // Wie die Dock-Leiste: leichte Tönung über dem Blur, dezenter Rand
-        brush->SetColor(Glass(dark_ ? D2D1::ColorF(0.08f, 0.08f, 0.10f, 0.30f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.34f), 0.68f));
-        dc_->FillRoundedRectangle(shape, brush.Get());
-        brush->SetColor(dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.20f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.55f));
-        dc_->DrawRoundedRectangle(shape, brush.Get(), 1.0f);
+        FillDockGlass(dc_.Get(), brush.Get(), width_, height_, backdrop_.CornerRadiusDip(), dark_);
 
         const float textLeft = kPadX + (hasChecks_ ? kCheckColumn : 0.0f);
         for (std::size_t i = 0; i < items_.size() && i < tops_.size(); ++i)
@@ -414,28 +407,7 @@ void GlassMenu::Draw()
 
 void GlassMenu::DrawTiles(ID2D1SolidColorBrush* brush)
 {
-    // Dasselbe Glas wie die Dock-Leiste: gleiche Tönung, Glanz von oben, heller Rand
-    const float radius = backdrop_.CornerRadiusDip();
-    const D2D1_ROUNDED_RECT shape =
-        D2D1::RoundedRect(D2D1::RectF(0.5f, 0.5f, width_ - 0.5f, height_ - 0.5f), radius, radius);
-    brush->SetColor(Glass(dark_ ? D2D1::ColorF(0.08f, 0.08f, 0.10f, 0.22f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.28f), 0.58f));
-    dc_->FillRoundedRectangle(shape, brush);
-
-    const D2D1_GRADIENT_STOP stops[] = {
-        {0.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, dark_ ? 0.16f : 0.30f)},
-        {0.55f, D2D1::ColorF(1.0f, 1.0f, 1.0f, dark_ ? 0.04f : 0.08f)},
-        {1.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.0f)},
-    };
-    ComPtr<ID2D1GradientStopCollection> collection;
-    ComPtr<ID2D1LinearGradientBrush> gloss;
-    if (SUCCEEDED(dc_->CreateGradientStopCollection(stops, ARRAYSIZE(stops), &collection)) &&
-        SUCCEEDED(dc_->CreateLinearGradientBrush(
-            D2D1::LinearGradientBrushProperties(D2D1::Point2F(0.0f, 0.0f), D2D1::Point2F(0.0f, height_)),
-            collection.Get(), &gloss)))
-        dc_->FillRoundedRectangle(shape, gloss.Get());
-
-    brush->SetColor(dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.20f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.55f));
-    dc_->DrawRoundedRectangle(shape, brush, 1.0f);
+    FillDockGlass(dc_.Get(), brush, width_, height_, backdrop_.CornerRadiusDip(), dark_);
 
     for (std::size_t i = 0; i < items_.size(); ++i)
     {

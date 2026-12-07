@@ -1,5 +1,6 @@
 #include "NotesWindow.h"
 
+#include "GlassPanel.h"
 #include "Theme.h"
 #include "Win32Util.h"
 
@@ -310,13 +311,7 @@ void NotesWindow::Draw()
                            D2D1_DRAW_TEXT_OPTIONS_CLIP);
         };
 
-        const float radius = backdrop_.CornerRadiusDip();
-        const D2D1_ROUNDED_RECT shape =
-            D2D1::RoundedRect(D2D1::RectF(0.5f, 0.5f, kWidth - 0.5f, Height() - 0.5f), radius, radius);
-        brush->SetColor(Glass(dark_ ? D2D1::ColorF(0.08f, 0.08f, 0.10f, 0.55f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.60f), 0.74f));
-        dc_->FillRoundedRectangle(shape, brush.Get());
-        brush->SetColor(dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.20f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.55f));
-        dc_->DrawRoundedRectangle(shape, brush.Get(), 1.0f);
+        FillDockGlass(dc_.Get(), brush.Get(), kWidth, Height(), backdrop_.CornerRadiusDip(), dark_);
 
         // Eingabezeile: bei langen Eingaben bleibt das Ende sichtbar
         const bool full = notes_.Items().size() >= NotesList::kMaxNotes;

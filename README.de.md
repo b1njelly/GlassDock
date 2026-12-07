@@ -4,23 +4,22 @@
 
 Ein Dock im macOS-Stil für Windows 11 (und Windows 10 22H2). Es ersetzt die Windows-Taskleiste.
 Geschrieben in C++20 mit Win32, Direct2D und DirectComposition, ohne Fremdbibliotheken.
-Die EXE hat rund 700 KB und läuft ohne Installation und ohne Admin-Rechte.
+Die EXE hat rund 800 KB und läuft ohne Installation und ohne Admin-Rechte.
 
 <p align="left">
   <a href="https://ko-fi.com/b1njelly"><img alt="GlassDock auf Ko-fi unterstützen" src="https://img.shields.io/badge/GlassDock_unterst%C3%BCtzen-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white"></a>
   <a href="../../releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/b1njelly/GlassDock?style=for-the-badge&label=Download&color=5AA2FF"></a>
 </p>
 
-## ✨ Neu in 1.2
+## ✨ Neu in 1.3
 
-<img src="docs/themes.png" width="480" alt="Themes-Seite im Einstellungsfenster mit sieben Farbschemata">
+- **Schnellsuche** für Apps und Dateien: **Alt+Leertaste**.
+- **Neue Widgets:** Timer, Notizen zum Abhaken, Mikrofon stumm und Wach bleiben.
+- **Monatskalender** per Klick auf die Uhr.
+- **Ordner im Dock:** Downloads und Co. anheften und die neuesten Dateien sehen.
+- **Theme-Editor** für eigene Farben und **drei Profile** (Arbeit, Gaming, Aufnahme).
 
-- **7 Themes:** Wie Windows, Mitternacht, Graphit, Rosé, Wald, Abendrot und Frost.
-- **Deutsch und Englisch**, in den Einstellungen umschaltbar.
-- **Infobereich** als Glas-Raster mit Symbolen hinter einem Pfeil neben der Uhr.
-- **Claude-Nutzung:** 5-Stunden- und Wochenlimit mit Balken im Claude-Widget.
-
-[Alle Änderungen in den Release Notes →](../../releases/tag/v1.2.0)
+[Alle Änderungen in den Release Notes →](../../releases/tag/v1.3.0)
 
 ## Features
 
@@ -57,8 +56,18 @@ Die EXE hat rund 700 KB und läuft ohne Installation und ohne Admin-Rechte.
   - Datei auf ein App-Icon ziehen: Die App öffnet sie (z. B. Bild auf Paint). Der Hügel folgt dabei dem gezogenen Objekt.
   - Etwa eine Sekunde auf dem Icon halten: Die App kommt nach vorne, die Datei kann dann direkt in ihr Fenster gezogen werden.
   - Programm (`.exe`) oder Verknüpfung auf eine freie Stelle ziehen: Die App wird angeheftet.
+  - Einen Ordner irgendwo außer auf ein App-Icon ziehen: Er wird angeheftet.
 - **Umsortieren per Drag & Drop:** Icon ziehen, die Nachbarn weichen aus; die Reihenfolge der angehefteten Apps wird gespeichert.
+- **Schnellsuche:** **Alt+Leertaste** (oder Strg+Leertaste, oder aus) findet Apps und Dateien aus Desktop, Dokumente, Downloads, Bilder, Musik und Videos. Enter öffnet, Strg+Enter zeigt eine Datei in ihrem Ordner. Der Index entsteht erst beim Öffnen der Suche.
+- **Ordner im Dock:** Rechtsklick auf eine freie Stelle → **Ordner anheften ›** für Downloads, Desktop, Dokumente oder Bilder, oder einen beliebigen Ordner aufs Dock ziehen. Ein Klick zeigt die 10 neuesten Einträge.
 - **Widget-Leiste:** Medien-Steuerung, WLAN, Lautstärke, Akku, Uhr und Datum. Der Pfeil daneben öffnet den Infobereich als Symbol-Raster über dem Dock; Links- und Rechtsklick wirken wie in der Taskleiste.
+- **Kalender:** Ein Klick auf die Uhr zeigt den Monat mit Kalenderwochen. Pfeile oder Mausrad blättern, **Mitteilungen** öffnet die Windows-Mitteilungszentrale. Termine zeigt er nicht.
+- **Timer:** Vorgaben von 1 bis 60 Minuten, pausieren oder eine Minute dazugeben; eine Meldung kommt, wenn die Zeit um ist. Ein laufender Timer übersteht keinen Neustart des Docks.
+- **Notizen:** bis zu 10 kurze Notizen zum Abhaken, gespeichert in `%APPDATA%\GlassDock\notes.txt`.
+- **Mikrofon stumm:** Ein Klick schaltet die Standard-Mikrofone stumm und wieder frei; Rot heißt stumm. Ausblenden des Widgets hebt die Stummschaltung nicht auf.
+- **Wach bleiben:** Ein Klick verhindert Standby und Bildschirm-Aus, bis du wieder klickst oder beendest.
+- **Profile:** Arbeit, Gaming und Aufnahme merken sich je Widgets, Theme und Auto-Hide. Umschalten im Dock-Menü.
+- **Eigenes Theme:** Farbe, Deckkraft und Akzent im **Editor** der Einstellungen.
 - **Themes:** Wie Windows, Mitternacht, Graphit, Rosé, Wald, Abendrot und Frost (Einstellungen → **Themes** oder `Theme=` in der `settings.ini`).
 - **Claude-Widget:** zeigt, was [Claude Code](https://claude.com/claude-code) gerade macht: *arbeitet…* (drehendes Symbol), *wartet auf dich* (orange), *fertig ✓* (grün). Ein Klick holt das Claude-Fenster nach vorne. Braucht einmalig Hooks, siehe [Claude-Widget](#claude-widget).
 - **Systemmonitor:** CPU- und RAM-Balken, ab 70 % orange und ab 90 % rot. Ein Klick öffnet den Task-Manager. Er misst alle 2 s, nur solange das Dock sichtbar ist.
@@ -66,7 +75,9 @@ Die EXE hat rund 700 KB und läuft ohne Installation und ohne Admin-Rechte.
 - **Einstellungsfenster** im Glas-Look des Docks (Rechtsklick aufs Dock → **Einstellungen …**):
   - **Widgets:** ein Schalter für jedes Widget.
   - **Dock:** Regler für Symbolgröße, Vergrößerung und Genie-Effekt, Welle oder Vergrößern, automatisches Ausblenden, Start-Knopf.
-  - **Allgemein:** Sprache (Auto, Deutsch, Englisch), mit Windows starten, Taskleiste ausblenden, Monitor, `settings.ini` öffnen oder neu laden, Beenden.
+  - **Editor:** Regler für Glasfarbe, Deckkraft und Akzent des eigenen Themes.
+  - **Profile:** zwischen Profilen wechseln und den jetzigen Stand in eines speichern.
+  - **Allgemein:** Sprache (Auto, Deutsch, Englisch), Tastenkürzel der Suche, mit Windows starten, Taskleiste ausblenden, Monitor, `settings.ini` öffnen oder neu laden, Beenden.
   - Jede Änderung wirkt sofort, schon beim Ziehen eines Reglers; gespeichert wird beim Loslassen.
 - **Schnell per Rechtsklick:** **Widgets ›** im Dock-Menü schaltet Widgets ein und aus, ein Rechtsklick auf ein Widget blendet nur dieses aus.
 - **Taskleiste ersetzen:**
@@ -125,8 +136,9 @@ Die Datei liegt unter `%APPDATA%\GlassDock\settings.ini`.
 | `AutoHide`           | 0        | Dock automatisch ausblenden                   |
 | `StartButton`        | 1        | Start-Knopf im Dock                           |
 | `Language`           | auto     | `auto` wie Windows, `de` oder `en`            |
+| `SearchHotkey`       | 1        | 0 = aus, 1 = Alt+Leertaste, 2 = Strg+Leertaste |
 
-- **Widgets** stehen in `[Widgets]`: `Tray`, `Media`, `Claude`, `SystemMonitor`, `Clipboard`, `Status`, `Clock` (1 = sichtbar). Das Einstellungsfenster ändert diese Werte für dich.
+- **Widgets** stehen in `[Widgets]`: `Tray`, `Media`, `Claude`, `SystemMonitor`, `Clipboard`, `Timer`, `Notes`, `Microphone`, `KeepAwake`, `Status`, `Clock` (1 = sichtbar). Das Einstellungsfenster ändert diese Werte für dich.
 - **Angeheftete Apps** stehen in `[Pinned]` und `[Pinned.N]`.
 - **`[Taskbar]`** merkt sich den ursprünglichen Zustand der Taskleiste. Diesen Abschnitt nicht von Hand ändern.
 - **Kommandozeile zum Vergleichen der Glas-Varianten:**
@@ -163,10 +175,11 @@ Fünf laufende Apps, Widget-Leiste aktiv. RAM ist der „private Arbeitssatz“ 
 | CPU während Vergrößerung (Maus ständig in Bewegung) | **≈ 19 % eines Kerns** (2,4 % von 8 Kernen), 60 fps           |
 | CPU nach Ende jeder Animation                       | sofort wieder 0 % (blockierendes `GetMessage`)                |
 | Genie-Effekt                                        | Start nach 25–40 ms, ~2 ms pro Frame, 60 fps                  |
-| EXE-Größe                                           | **~700 KB** (v1.2)                                            |
+| RAM kurz nach dem Start (v1.3, die meisten Widgets an) | **28–30 MB**                                               |
+| EXE-Größe                                           | **~800 KB** (v1.3)                                            |
 | Threads / Handles im Leerlauf                       | 8 / ~530                                                      |
 
-Woher der RAM kommt (Leerlauf v1.0, ~28 MB; die Widgets aus v1.1 kommen mit rund 9 MB dazu):
+Woher der RAM kommt (Leerlauf v1.0, ~28 MB; Werte der alten Version):
 - etwa 6,5 MB Grafikspeicher des Treibers (Swapchains, Icon-Bitmaps);
 - etwa 2,4 MB beschriebene Seiten der Intel-Treiber-DLLs (`igd10umt64xe`, `igc-default64`);
 - der Rest sind Heaps von D3D, Direct2D, DirectWrite und der Shell (Icons, Tray, Medien-API).
@@ -177,7 +190,7 @@ Nach dem ersten Genie-Effekt behält der Grafiktreiber etwa 1 MB als Puffer-Pool
 
 - **RAM-Ziel < 15 MB nicht erreicht.**
   - Allein D3D11, D2D und der Intel-Treiber belegen schon ~18 MB, bevor das Dock etwas zeichnet.
-  - v1.1 überschreitet mit den neuen Widgets die Grenze von 30 MB (etwa 37 MB im Leerlauf, nach einigen Stunden trimmt Windows auf rund 21 MB). Das wird noch optimiert. Auf anderen GPUs (NVIDIA/AMD) können die Werte abweichen.
+  - Im Leerlauf liegt das Dock nahe an der Grenze von 30 MB. Nach der Suche (etwa 33 MB) oder einem Ordnerklick (etwa 32 MB) bleibt es etwas darüber. Auf anderen GPUs (NVIDIA/AMD) können die Werte abweichen.
 - **Genie-Effekt nur bei Klicks im Dock.**
   - Wird ein Fenster über seine eigene Titelleiste minimiert, läuft die Windows-Animation (sie fliegt aber ins richtige Dock-Icon).
   - Wurde ein Fenster nicht über das Dock minimiert, zeigt das Wiederherstellen eine einfache Zoom-Vorschau statt des Genie-Effekts.

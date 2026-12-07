@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(GlassDock VERSION 1.2.0 LANGUAGES CXX RC)
+project(GlassDock VERSION 1.3.0 LANGUAGES CXX RC)
 
 if(NOT MSVC)
     message(FATAL_ERROR "GlassDock wird nur mit MSVC (Visual Studio 2022) gebaut.")
@@ -45,6 +45,7 @@ add_executable(GlassDock WIN32
     src/SearchIndex.cpp
     src/SearchWindow.cpp
     src/NotesWindow.cpp
+    src/CalendarWindow.cpp
     res/app.rc
     res/app.manifest
 )

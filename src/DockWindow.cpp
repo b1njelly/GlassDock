@@ -89,6 +89,9 @@ bool DockWindow::Create(HINSTANCE instance, BackdropMode preferredBackdrop)
         Log(L"Menü-Fenster konnte nicht erstellt werden: %lu", GetLastError());
     if (!search_.Create(instance_, preferredBackdrop, [this] { trimPending_ = true; }))
         Log(L"Suchfenster konnte nicht erstellt werden: %lu", GetLastError());
+    if (!calendar_.Create(
+            instance_, preferredBackdrop, [this] { SendWinKey('N'); }, [this] { trimPending_ = true; }))
+        Log(L"Kalender-Fenster konnte nicht erstellt werden: %lu", GetLastError());
     if (!settingsWindow_.Create(instance_, preferredBackdrop,
                                 {[this] { return BuildSettingsState(); },
                                  [this](SettingId id, int value, bool commit) { OnSettingChanged(id, value, commit); }}))
@@ -649,6 +652,7 @@ LRESULT DockWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
         RevokeDragDrop(hwnd_);
         search_.Close();
         notes_.Close();
+        calendar_.Close();
         SetKeepAwake(false);
         if (searchHotkeyActive_ != 0)
             UnregisterHotKey(hwnd_, kSearchHotkeyId);
@@ -2033,7 +2037,7 @@ void DockWindow::HandleWidgetClick(const WidgetHitResult& hit, bool /*right*/)
         SendWinKey('A'); // Schnelleinstellungen: WLAN, Lautstärke, Akku
         break;
     case WidgetHit::Clock:
-        SendWinKey('N'); // Mitteilungen + Kalender
+        ToggleCalendar();
         break;
     case WidgetHit::Claude:
         ActivateClaudeApp();
@@ -2097,6 +2101,8 @@ void DockWindow::ApplyWidgetServices()
         SetKeepAwake(false);
     if (!w.notes)
         notes_.Close();
+    if (!w.clock)
+        calendar_.Close();
     status_.SetMicWatch(w.mic);
     if (status_.Refresh())
         widgets_.SetStatus(status_.Info());
@@ -2370,6 +2376,21 @@ void DockWindow::ToggleNotes()
     const POINT anchor{overlayRect_.left + ToPx((bounds.left + bounds.right) / 2.0f, scale),
                        overlayRect_.top + ToPx(bounds.top, scale) - ToPx(10.0f, scale)};
     notes_.Open(anchor, dpi_, dark_, renderer_.Context(), renderer_.Device(), renderer_.Composition());
+}
+
+void DockWindow::ToggleCalendar()
+{
+    if (calendar_.IsOpen())
+    {
+        calendar_.Close();
+        return;
+    }
+    HidePreview();
+    const D2D1_RECT_F bounds = widgets_.Bounds(WidgetHit::Clock);
+    const float scale = Scale();
+    const POINT anchor{overlayRect_.left + ToPx((bounds.left + bounds.right) / 2.0f, scale),
+                       overlayRect_.top + ToPx(bounds.top, scale) - ToPx(10.0f, scale)};
+    calendar_.Open(anchor, dpi_, dark_, renderer_.Context(), renderer_.Device(), renderer_.Composition());
 }
 
 void DockWindow::SetKeepAwake(bool on)

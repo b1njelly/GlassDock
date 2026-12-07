@@ -2,23 +2,22 @@
 
 A macOS-style dock for Windows 11 that replaces the Windows taskbar.
 Native C++20 with Win32, Direct2D and DirectComposition: no Electron, no .NET, no third-party libraries.
-One ~700 KB `.exe`, no installer, no admin rights, **0 % CPU when idle**.
+One ~800 KB `.exe`, no installer, no admin rights, **0 % CPU when idle**.
 
 <p align="left">
   <a href="https://ko-fi.com/b1njelly"><img alt="Support GlassDock on Ko-fi" src="https://img.shields.io/badge/Support_GlassDock-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white"></a>
   <a href="../../releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/b1njelly/GlassDock?style=for-the-badge&label=Download&color=5AA2FF"></a>
 </p>
 
-## ✨ New in 1.2
+## ✨ New in 1.3
 
-<img src="docs/themes.png" width="480" alt="Themes page of the settings window with seven color schemes">
+- **Quick search** for apps and files: press **Alt+Space**.
+- **New widgets:** timer, notes with checkboxes, microphone mute and keep awake.
+- **Month calendar** when you click the clock.
+- **Folders in the dock:** pin Downloads and friends and see the newest files.
+- **Theme editor** for your own colors, and **three profiles** (work, gaming, recording).
 
-- **7 themes:** Match Windows, Midnight, Graphite, Rose, Forest, Sunset and Frost.
-- **English and German**, switchable in the settings.
-- **Notification area** as a glass icon grid behind an arrow next to the clock.
-- **Claude usage:** 5-hour and weekly limit with bars in the Claude widget.
-
-[All changes in the release notes →](../../releases/tag/v1.2.0)
+[All changes in the release notes →](../../releases/tag/v1.3.0)
 
 ![GlassDock](docs/dock.png)
 
@@ -69,17 +68,28 @@ Grab `GlassDock-vX.Y.Z.zip` from the [Releases](../../releases) page, unzip it a
 - **Drag files onto the dock:**
   - drop a file on an app icon to open it with that app;
   - hold it on the icon for about a second to bring the app forward, then drop the file straight into its window;
-  - drop a program (`.exe`) or shortcut on an empty spot to pin it.
+  - drop a program (`.exe`) or shortcut on an empty spot to pin it;
+  - drop a folder anywhere except on an app icon to pin it.
 - **Reorder by drag & drop:** neighbours make room, and the order of pinned apps is saved.
+- **Quick search:** **Alt+Space** (or Ctrl+Space, or off) finds apps and files from Desktop, Documents, Downloads, Pictures, Music and Videos. Enter opens, Ctrl+Enter shows a file in its folder. The index is built only when you open the search.
+- **Folders in the dock:** right-click an empty spot → **Pin folders ›** for Downloads, Desktop, Documents or Pictures, or drag any folder onto the dock. A click lists the 10 newest entries.
 - **Widget area:** media controls, Wi-Fi, volume, battery, clock and date. The arrow next to them opens the notification area as an icon grid above the dock; left- and right-click work like in the taskbar.
-- **Themes:** Match Windows, Midnight, Graphite, Rose, Forest, Sunset and Frost (settings → **Themes**, or `Theme=` in `settings.ini`).
+- **Calendar:** click the clock for a month view with week numbers. Arrows or mouse wheel change the month, and **Notifications** opens the Windows notification center. It does not show appointments.
+- **Timer:** presets from 1 to 60 minutes, pause or add a minute; a notification tells you when time is up. A running timer does not survive a restart of the dock.
+- **Notes:** up to 10 short notes with checkboxes, saved in `%APPDATA%\GlassDock\notes.txt`.
+- **Microphone mute:** one click mutes or unmutes the default microphones; red means muted. Hiding the widget does not unmute.
+- **Keep awake:** one click stops sleep and screen-off until you click again or quit.
+- **Themes:** Match Windows, Midnight, Graphite, Rose, Forest, Sunset and Frost (settings → **Themes**, or `Theme=` in `settings.ini`), plus your own colors in the **Editor**.
+- **Profiles:** work, gaming and recording each remember widgets, theme and auto-hide. Switch in the dock menu.
 - **Claude widget:** shows what [Claude Code](https://claude.com/claude-code) is doing: *working…* (spinning icon), *waiting for you* (orange), *done ✓* (green). Click it to bring the Claude window forward. Needs a one-time hook setup, see [Claude widget](#claude-widget).
 - **System monitor:** CPU and RAM bars that turn orange from 70 % and red from 90 %. Click to open Task Manager. It samples every 2 s, and only while the dock is visible.
 - **Clipboard history:** the last 10 copied texts, kept in memory only and never written to disk. Content that password managers mark as private is skipped. Click an entry to paste it into the window you were typing in.
 - **Settings window** in the dock's glass style (right-click the dock → **Settings …**):
   - **Widgets:** a switch for every widget.
   - **Dock:** sliders for icon size, magnification and genie speed, hill or magnify, auto-hide, Start button.
-  - **General:** language (Auto, German, English), start with Windows, hide the taskbar, monitor, open or reload `settings.ini`, quit.
+  - **Editor:** sliders for the glass color, opacity and accent of your own theme.
+  - **Profiles:** switch between profiles and save the current setup into one.
+  - **General:** language (Auto, German, English), search shortcut, start with Windows, hide the taskbar, monitor, open or reload `settings.ini`, quit.
   - Every change applies live while you drag; it is saved when you let go.
 - **Quick right-click tweaks:** **Widgets ›** in the dock menu turns widgets on or off, and right-clicking a widget hides just that one.
 - **Replaces the taskbar:**
@@ -124,8 +134,9 @@ Settings live in `%APPDATA%\GlassDock\settings.ini`.
 | `AutoHide`        | 0       | Auto-hide the dock                                                   |
 | `StartButton`     | 1       | Show the Start button in the dock                                    |
 | `Language`        | auto    | `auto` follows Windows (German, otherwise English), `de` or `en`     |
+| `SearchHotkey`    | 1       | 0 = off, 1 = Alt+Space, 2 = Ctrl+Space                               |
 
-- **Widgets** are switched on and off in `[Widgets]`: `Tray`, `Media`, `Claude`, `SystemMonitor`, `Clipboard`, `Status`, `Clock` (1 = shown). The settings window changes these for you.
+- **Widgets** are switched on and off in `[Widgets]`: `Tray`, `Media`, `Claude`, `SystemMonitor`, `Clipboard`, `Timer`, `Notes`, `Microphone`, `KeepAwake`, `Status`, `Clock` (1 = shown). The settings window changes these for you.
 - **Pinned apps** are stored in `[Pinned]` and `[Pinned.N]`.
 - **`[Taskbar]`** remembers the original taskbar state. Do not edit this section by hand.
 
@@ -185,14 +196,15 @@ Measured on Windows 11 build 26300, Intel Arc graphics, 2880×1800 at 200 %, Rel
 | CPU while the mouse moves over the dock       | ≈ 19 % of one core (2.4 % of 8 cores), 60 fps         |
 | CPU after every animation                     | back to 0 % immediately (blocking `GetMessage`)       |
 | Genie effect                                  | starts after 25–40 ms, ~2 ms per frame, 60 fps        |
-| EXE size (v1.2)                               | **~700 KB**                                           |
+| RAM idle, shortly after start (v1.3, most widgets on) | **28–30 MB**                                  |
+| EXE size (v1.3)                               | **~800 KB**                                           |
 
 About 18 MB of the idle RAM is D3D11, Direct2D and the graphics driver before the dock draws anything.
-The widgets added in v1.1 raise idle RAM to about 37 MB; after a few hours Windows trims it to around 21 MB. Getting back under 30 MB is planned.
+Opening the search or a folder adds a few MB until the next restart.
 
 ## Known limitations
 
-- **RAM:** v1.1 uses about 37 MB when idle (target was under 30 MB). The new widgets cost the extra memory; this will be optimized.
+- **RAM:** idle use is close to 30 MB. After using the search (about 33 MB) or opening a pinned folder (about 32 MB) it stays a bit higher.
 - **Genie effect only for dock clicks.** When a window is minimized from its own title bar, the Windows animation runs instead (it still flies into the correct dock icon). Windows that cannot be captured with `PrintWindow` (some games, protected video) show up black or empty in the effect.
 - **Dropping a file onto Microsoft Paint** currently restarts Paint instead of opening the file. Other apps work.
 - The order of unpinned (only running) apps is not saved.

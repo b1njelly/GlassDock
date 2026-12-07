@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BlurWindow.h"
+#include "CalendarWindow.h"
 #include "ClaudeService.h"
 #include "ClipboardHistory.h"
 #include "SystemMonitor.h"
@@ -174,6 +175,7 @@ private:
     // Timer: Menü, Anzeige auffrischen und den nächsten Takt bestellen
     void ShowTimerMenu();
     void ToggleNotes();
+    void ToggleCalendar();
     // Standby und Bildschirm-Aus verhindern, solange eingeschaltet
     void SetKeepAwake(bool on);
     void UpdateCountdown();
@@ -298,6 +300,7 @@ private:
     ClipboardHistory clipboard_;
     Countdown countdown_;
     NotesWindow notes_;
+    CalendarWindow calendar_;
     bool keepAwake_ = false;
     bool sysTimerOn_ = false;
     bool usageTimerOn_ = false;
