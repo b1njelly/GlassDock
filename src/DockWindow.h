@@ -59,6 +59,7 @@ private:
     static constexpr std::size_t kJumpListItems = 6;  // Einträge je Sprunglisten-Kategorie
     static constexpr UINT_PTR kClockTimer = 1;
     static constexpr UINT_PTR kClaudeExpiryTimer = 2; // ein Claude-Zustand läuft ab
+    static constexpr UINT_PTR kUsageTimer = 90;       // Claude-Nutzung neu abfragen
     static constexpr UINT_PTR kClaudeSpinTimer = 3;   // Symbol dreht sich, solange Claude arbeitet
     static constexpr UINT_PTR kSysMonTimer = 4;       // CPU/RAM neu messen
     static constexpr UINT kClaudeSpinMs = 90;
@@ -156,6 +157,7 @@ private:
     void ActivateClaudeApp();
     void UpdateWidgetTimers(); // Systemmonitor/Claude-Animation nur bei sichtbarem Dock
     void SampleSystem();
+    void ShowTrayMenu();
     void ShowClipboardMenu();
     void StartTrayHost();
 
@@ -272,6 +274,7 @@ private:
     SystemMonitor sysmon_;
     ClipboardHistory clipboard_;
     bool sysTimerOn_ = false;
+    bool usageTimerOn_ = false;
     bool spinTimerOn_ = false;
     float claudeSpin_ = 0.0f;
     Genie genie_;

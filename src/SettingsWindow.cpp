@@ -1,4 +1,5 @@
 #include "SettingsWindow.h"
+#include "Lang.h"
 
 #include "Win32Util.h"
 
@@ -30,8 +31,7 @@ constexpr float kSliderH = 64.0f;
 constexpr float kHeaderH = 30.0f;
 constexpr float kCardGap = 12.0f;
 constexpr float kRowPad = 16.0f;
-
-constexpr D2D1_COLOR_F kAccent{0.24f, 0.53f, 1.0f, 1.0f};
+constexpr int kPageCount = 4;
 
 D2D1_COLOR_F Mix(D2D1_COLOR_F a, D2D1_COLOR_F b, float t)
 {
@@ -90,7 +90,7 @@ bool SettingsWindow::Create(HINSTANCE instance, BackdropMode backdrop, SettingsH
 
     // Toolwindow: taucht nicht als eigene App im Dock auf
     constexpr DWORD exStyle = WS_EX_TOOLWINDOW | WS_EX_NOREDIRECTIONBITMAP;
-    hwnd_ = CreateWindowExW(exStyle, kClassName, L"GlassDock – Einstellungen", WS_POPUP, 0, 0, 0, 0, nullptr,
+    hwnd_ = CreateWindowExW(exStyle, kClassName, L"GlassDock", WS_POPUP, 0, 0, 0, 0, nullptr,
                             nullptr, instance, this);
     if (!hwnd_)
         return false;
@@ -214,43 +214,54 @@ void SettingsWindow::BuildRows()
     switch (page_)
     {
     case Page::Widgets:
-        header(L"Im Dock anzeigen");
-        toggle(SettingId::WidgetClaude, L"Claude-Status", L"Zeigt, ob Claude Code arbeitet oder auf dich wartet");
-        toggle(SettingId::WidgetMedia, L"Musik", L"Titel und Steuerung der aktuellen Wiedergabe");
-        toggle(SettingId::WidgetSysMon, L"Systemmonitor", L"Live-Auslastung von CPU und RAM");
-        toggle(SettingId::WidgetClipboard, L"Zwischenablage-Verlauf", L"Die letzten 10 kopierten Texte");
-        toggle(SettingId::WidgetStatus, L"WLAN, Lautstärke, Akku");
-        toggle(SettingId::WidgetClock, L"Uhr");
-        toggle(SettingId::WidgetTray, L"Infobereich", L"Symbole aus dem Windows-Infobereich");
+        header(Tr(L"Im Dock anzeigen", L"Show in dock"));
+        toggle(SettingId::WidgetClaude, Tr(L"Claude-Status", L"Claude status"), Tr(L"Zeigt, ob Claude Code arbeitet oder auf dich wartet", L"Shows whether Claude Code is working or waiting"));
+        toggle(SettingId::WidgetMedia, Tr(L"Musik", L"Music"), Tr(L"Titel und Steuerung der aktuellen Wiedergabe", L"Title and controls for what is playing"));
+        toggle(SettingId::WidgetSysMon, Tr(L"Systemmonitor", L"System monitor"), Tr(L"Live-Auslastung von CPU und RAM", L"Live CPU and RAM usage"));
+        toggle(SettingId::WidgetClipboard, Tr(L"Zwischenablage-Verlauf", L"Clipboard history"), Tr(L"Die letzten 10 kopierten Texte", L"The last 10 copied texts"));
+        toggle(SettingId::WidgetStatus, Tr(L"WLAN, Lautstärke, Akku", L"Wi-Fi, volume, battery"));
+        toggle(SettingId::WidgetClock, Tr(L"Uhr", L"Clock"));
+        toggle(SettingId::WidgetTray, Tr(L"Infobereich", L"Notification area"), Tr(L"Symbole aus dem Windows-Infobereich", L"Icons from the Windows notification area"));
         break;
     case Page::Dock:
-        header(L"Größe");
-        slider(SettingId::IconSize, L"Symbolgröße", 24, 64, 2);
-        slider(SettingId::Magnify, L"Vergrößerung unter der Maus", 100, 200, 5);
-        header(L"Verhalten");
-        segmented(SettingId::HoverMode, L"Beim Darüberfahren", {L"Welle", L"Vergrößern"});
-        toggle(SettingId::AutoHide, L"Automatisch ausblenden", L"Erscheint, wenn die Maus an den Rand geht");
-        toggle(SettingId::StartButton, L"Start-Knopf anzeigen");
+        header(Tr(L"Größe", L"Size"));
+        slider(SettingId::IconSize, Tr(L"Symbolgröße", L"Icon size"), 24, 64, 2);
+        slider(SettingId::Magnify, Tr(L"Vergrößerung unter der Maus", L"Magnification under the mouse"), 100, 200, 5);
+        header(Tr(L"Verhalten", L"Behavior"));
+        segmented(SettingId::HoverMode, Tr(L"Beim Darüberfahren", L"On hover"), {Tr(L"Welle", L"Wave"), Tr(L"Vergrößern", L"Magnify")});
+        toggle(SettingId::AutoHide, Tr(L"Automatisch ausblenden", L"Auto-hide"), Tr(L"Erscheint, wenn die Maus an den Rand geht", L"Appears when the mouse reaches the edge"));
+        toggle(SettingId::StartButton, Tr(L"Start-Knopf anzeigen", L"Show Start button"));
         header(L"Animation");
-        slider(SettingId::GenieSpeed, L"Genie-Effekt", 250, 1200, 10);
+        slider(SettingId::GenieSpeed, Tr(L"Genie-Effekt", L"Genie effect"), 250, 1200, 10);
+        break;
+    case Page::Themes:
+        header(Tr(L"Farbschema", L"Color scheme"));
+        for (int i = 0; i < kThemeCount; ++i)
+        {
+            const bool active = state_.dock.theme == i;
+            button(SettingId::Theme, kThemes[i].Name(), L"", active ? Tr(L"Aktiv ✓", L"Active ✓") : Tr(L"Wählen", L"Apply"));
+            rows_.back().value = i;
+            rows_.back().swatch = true;
+        }
         break;
     case Page::General:
     {
         header(L"System");
-        toggle(SettingId::Autostart, L"Mit Windows starten");
-        toggle(SettingId::HideTaskbar, L"Windows-Taskleiste ausblenden", L"Das Dock ersetzt die Taskleiste");
+        segmented(SettingId::Language, Tr(L"Sprache", L"Language"), {L"Auto", L"Deutsch", L"English"});
+        toggle(SettingId::Autostart, Tr(L"Mit Windows starten", L"Start with Windows"));
+        toggle(SettingId::HideTaskbar, Tr(L"Windows-Taskleiste ausblenden", L"Hide Windows taskbar"), Tr(L"Das Dock ersetzt die Taskleiste", L"The dock replaces the taskbar"));
         if (state_.monitors.size() > 1)
         {
             std::vector<std::wstring> names;
             for (std::size_t i = 0; i < std::min<std::size_t>(state_.monitors.size(), 4); ++i)
                 names.push_back(L"Monitor " + std::to_wstring(i + 1));
-            segmented(SettingId::Monitor, L"Bildschirm", std::move(names));
+            segmented(SettingId::Monitor, Tr(L"Bildschirm", L"Display"), std::move(names));
         }
-        header(L"Konfigurationsdatei");
-        button(SettingId::OpenIni, L"settings.ini bearbeiten", L"Alle Werte im Texteditor", L"Öffnen");
-        button(SettingId::ReloadIni, L"Datei neu einlesen", L"Nach dem Bearbeiten übernehmen", L"Neu laden");
+        header(Tr(L"Konfigurationsdatei", L"Configuration file"));
+        button(SettingId::OpenIni, Tr(L"settings.ini bearbeiten", L"Edit settings.ini"), Tr(L"Alle Werte im Texteditor", L"All values in a text editor"), Tr(L"Öffnen", L"Open"));
+        button(SettingId::ReloadIni, Tr(L"Datei neu einlesen", L"Reload file"), Tr(L"Nach dem Bearbeiten übernehmen", L"Apply your edits"), Tr(L"Neu laden", L"Reload"));
         header(L"GlassDock");
-        button(SettingId::Exit, L"GlassDock beenden", L"Die Windows-Taskleiste kommt zurück", L"Beenden", true);
+        button(SettingId::Exit, Tr(L"GlassDock beenden", L"Quit GlassDock"), Tr(L"Die Windows-Taskleiste kommt zurück", L"The Windows taskbar comes back"), Tr(L"Beenden", L"Quit"), true);
         break;
     }
     }
@@ -282,6 +293,7 @@ int SettingsWindow::Value(SettingId id) const
         return d.iconSize > 0 ? std::clamp(static_cast<int>(std::lround(d.maxIconSize * 100.0 / d.iconSize)), 100, 200)
                               : 100;
     case SettingId::HoverMode: return d.hoverHill ? 0 : 1;
+    case SettingId::Language: return static_cast<int>(d.language);
     case SettingId::GenieSpeed: return d.genieMinimizeMs;
     case SettingId::AutoHide: return d.autoHide;
     case SettingId::StartButton: return d.showStart;
@@ -364,6 +376,7 @@ void SettingsWindow::Open(Page page, POINT anchor, UINT dpi, bool dark, ID2D1Dev
         return;
     }
 
+    SetWindowTextW(hwnd_, Tr(L"GlassDock – Einstellungen", L"GlassDock – Settings"));
     dc_ = dc;
     device_ = device;
     dcomp_ = composition;
@@ -559,14 +572,15 @@ void SettingsWindow::Draw()
         // Fenster: Tönung über dem Acrylic (kräftiger als beim Dock, damit Text gut lesbar bleibt)
         const float radius = backdrop_.CornerRadiusDip();
         const D2D1_RECT_F all = D2D1::RectF(0.5f, 0.5f, kWidth - 0.5f, kHeight - 0.5f);
-        fill(all, radius, dark_ ? D2D1::ColorF(0.07f, 0.07f, 0.09f, 0.62f) : D2D1::ColorF(0.97f, 0.97f, 0.98f, 0.72f));
+        fill(all, radius,
+             Glass(dark_ ? D2D1::ColorF(0.07f, 0.07f, 0.09f, 0.62f) : D2D1::ColorF(0.97f, 0.97f, 0.98f, 0.72f), 0.80f));
         brush->SetColor(dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.18f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.6f));
         dc_->DrawRoundedRectangle(D2D1::RoundedRect(all, radius, radius), brush.Get(), 1.0f);
 
         // Titelzeile
-        label(L"\xE771", icons_.Get(), D2D1::RectF(14.0f, 0.0f, 40.0f, kTitleH), kAccent);
+        label(L"\xE771", icons_.Get(), D2D1::RectF(14.0f, 0.0f, 40.0f, kTitleH), CurrentTheme().accent);
         label(L"GlassDock", title_.Get(), D2D1::RectF(44.0f, 0.0f, 200.0f, kTitleH), text);
-        label(L"Einstellungen", body_.Get(), D2D1::RectF(118.0f, 0.0f, 320.0f, kTitleH), dim);
+        label(Tr(L"Einstellungen", L"Settings"), body_.Get(), D2D1::RectF(118.0f, 0.0f, 320.0f, kTitleH), dim);
         const D2D1_RECT_F close = D2D1::RectF(kWidth - 50.0f, 10.0f, kWidth - 12.0f, 40.0f);
         if (hoverClose_)
             fill(close, 6.0f, D2D1::ColorF(0.86f, 0.20f, 0.22f, 0.92f));
@@ -575,9 +589,9 @@ void SettingsWindow::Draw()
         // Seitenleiste
         fill(D2D1::RectF(10.0f, kTitleH, kSidebarW - 6.0f, kHeight - 10.0f), 10.0f,
              dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.04f) : D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.035f));
-        static constexpr const wchar_t* kNavText[] = {L"Widgets", L"Dock", L"Allgemein"};
-        static constexpr const wchar_t* kNavIcon[] = {L"\xF0E2", L"\xE7F4", L"\xE713"};
-        for (int i = 0; i < 3; ++i)
+        const wchar_t* const navText[] = {L"Widgets", L"Dock", L"Themes", Tr(L"Allgemein", L"General")};
+        static constexpr const wchar_t* kNavIcon[] = {L"\xF0E2", L"\xE7F4", L"\xE790", L"\xE713"};
+        for (int i = 0; i < kPageCount; ++i)
         {
             const float top = kNavTop + static_cast<float>(i) * (kNavH + kNavGap);
             const D2D1_RECT_F r = D2D1::RectF(18.0f, top, kSidebarW - 14.0f, top + kNavH);
@@ -585,23 +599,22 @@ void SettingsWindow::Draw()
             if (selected)
             {
                 fill(r, 7.0f, dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.12f) : D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.07f));
-                fill(D2D1::RectF(r.left, top + 10.0f, r.left + 3.0f, top + kNavH - 10.0f), 1.5f, kAccent);
+                fill(D2D1::RectF(r.left, top + 10.0f, r.left + 3.0f, top + kNavH - 10.0f), 1.5f, CurrentTheme().accent);
             }
             else if (hoverNav_ == i)
             {
                 fill(r, 7.0f, dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.06f) : D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.04f));
             }
             label(kNavIcon[i], icons_.Get(), D2D1::RectF(r.left + 8.0f, top, r.left + 36.0f, top + kNavH),
-                  selected ? kAccent : dim);
-            label(kNavText[i], body_.Get(), D2D1::RectF(r.left + 42.0f, top, r.right - 6.0f, top + kNavH),
+                  selected ? CurrentTheme().accent : dim);
+            label(navText[i], body_.Get(), D2D1::RectF(r.left + 42.0f, top, r.right - 6.0f, top + kNavH),
                   selected ? text : Fade(text, 0.8f));
         }
         label(L"Free · Open Source", small_.Get(), D2D1::RectF(28.0f, kHeight - 52.0f, kSidebarW - 10.0f, kHeight - 30.0f),
               Fade(dim, 0.8f));
 
         // Seitentitel
-        static constexpr const wchar_t* kPageTitle[] = {L"Widgets", L"Dock", L"Allgemein"};
-        label(kPageTitle[static_cast<int>(page_)], pageTitle_.Get(), D2D1::RectF(kContentL + 2.0f, 56.0f, kContentR, 96.0f),
+        label(navText[static_cast<int>(page_)], pageTitle_.Get(), D2D1::RectF(kContentL + 2.0f, 56.0f, kContentR, 96.0f),
               text);
 
         // Karten hinter den Zeilen
@@ -677,6 +690,19 @@ void SettingsWindow::DrawRow(const Row& row, std::size_t index, ID2D1SolidColorB
                       1.0f / scale_);
     }
 
+    // Farbpunkt vor dem Theme-Namen: Glasfarbe mit Akzentring
+    float labelInset = 0.0f;
+    if (row.swatch)
+    {
+        const gd::Theme& theme = kThemes[row.value];
+        const D2D1_POINT_2F center = D2D1::Point2F(r.left + kRowPad + 9.0f, (r.top + r.bottom) / 2.0f);
+        brush->SetColor(theme.followSystem ? D2D1::ColorF(0.5f, 0.5f, 0.55f, 1.0f) : theme.tint);
+        dc_->FillEllipse(D2D1::Ellipse(center, 9.0f, 9.0f), brush);
+        brush->SetColor(theme.accent);
+        dc_->DrawEllipse(D2D1::Ellipse(center, 8.0f, 8.0f), brush, 2.5f);
+        labelInset = 30.0f;
+    }
+
     // Beschriftung links
     const float textRight = row.kind == Kind::Slider ? r.right - kRowPad : row.control.left - 12.0f;
     if (row.kind == Kind::Slider)
@@ -684,11 +710,11 @@ void SettingsWindow::DrawRow(const Row& row, std::size_t index, ID2D1SolidColorB
         label(row.label, body_.Get(), D2D1::RectF(r.left + kRowPad, r.top + 8.0f, textRight - 80.0f, r.top + 30.0f),
               text);
         label(ValueText(row), bodyRight_.Get(), D2D1::RectF(textRight - 90.0f, r.top + 8.0f, textRight, r.top + 30.0f),
-              enabled ? kAccent : dim);
+              enabled ? CurrentTheme().accent : dim);
     }
     else if (row.detail.empty())
     {
-        label(row.label, body_.Get(), D2D1::RectF(r.left + kRowPad, r.top, textRight, r.bottom), text);
+        label(row.label, body_.Get(), D2D1::RectF(r.left + kRowPad + labelInset, r.top, textRight, r.bottom), text);
     }
     else
     {
@@ -703,7 +729,7 @@ void SettingsWindow::DrawRow(const Row& row, std::size_t index, ID2D1SolidColorB
     {
         const float t = knob_[static_cast<std::size_t>(row.id)];
         const float h = c.bottom - c.top;
-        fill(c, h / 2.0f, Mix(off, kAccent, t));
+        fill(c, h / 2.0f, Mix(off, CurrentTheme().accent, t));
         const float knobR = h / 2.0f - 3.0f + (hovered ? 0.5f : 0.0f);
         const float x = c.left + h / 2.0f + t * (c.right - c.left - h);
         brush->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.18f));
@@ -719,7 +745,7 @@ void SettingsWindow::DrawRow(const Row& row, std::size_t index, ID2D1SolidColorB
         const float x = c.left + frac * (c.right - c.left);
         const float y = c.top;
         fill(D2D1::RectF(c.left, y - 2.0f, c.right, y + 2.0f), 2.0f, off);
-        fill(D2D1::RectF(c.left, y - 2.0f, x, y + 2.0f), 2.0f, Fade(kAccent, alpha));
+        fill(D2D1::RectF(c.left, y - 2.0f, x, y + 2.0f), 2.0f, Fade(CurrentTheme().accent, alpha));
         const bool active = enabled && (static_cast<int>(index) == dragRow_ || hovered);
         const float knobR = active ? 9.5f : 8.5f;
         brush->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.22f * alpha));
@@ -728,7 +754,7 @@ void SettingsWindow::DrawRow(const Row& row, std::size_t index, ID2D1SolidColorB
         dc_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, y), knobR, knobR), brush);
         if (enabled)
         {
-            brush->SetColor(kAccent);
+            brush->SetColor(CurrentTheme().accent);
             dc_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, y), 3.5f, 3.5f), brush);
         }
         break;
@@ -793,7 +819,7 @@ int SettingsWindow::NavAt(D2D1_POINT_2F p) const
 {
     if (p.x < 18.0f || p.x > kSidebarW - 14.0f)
         return -1;
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < kPageCount; ++i)
     {
         const float top = kNavTop + static_cast<float>(i) * (kNavH + kNavGap);
         if (p.y >= top && p.y < top + kNavH)
@@ -925,7 +951,7 @@ LRESULT SettingsWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
             {
                 if (row.id == SettingId::Exit)
                     Close();
-                Set(row.id, 1, true);
+                Set(row.id, row.id == SettingId::Theme ? row.value : 1, true);
             }
             break;
         default:
@@ -980,8 +1006,8 @@ LRESULT SettingsWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
             Close();
         else if (wParam == VK_TAB)
         {
-            const int dir = GetKeyState(VK_SHIFT) < 0 ? 2 : 1;
-            page_ = static_cast<Page>((static_cast<int>(page_) + dir) % 3);
+            const int dir = GetKeyState(VK_SHIFT) < 0 ? kPageCount - 1 : 1;
+            page_ = static_cast<Page>((static_cast<int>(page_) + dir) % kPageCount);
             hoverRow_ = -1;
             BuildRows();
             Draw();

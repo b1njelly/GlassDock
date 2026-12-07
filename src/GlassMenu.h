@@ -25,6 +25,8 @@ struct GlassMenuItem
     bool checked = false;
     bool danger = false;    // z. B. "Beenden": rot statt weiß
     bool header = false;    // Kategorie-Überschrift (z. B. "Zuletzt verwendet"), nicht wählbar
+    HICON icon = nullptr;   // Symbol links (gehört dem Aufrufer, muss während Show leben)
+    bool tile = false;      // nur das Symbol, als Raster wie im Windows-Infobereich (alle Einträge)
 };
 
 // Kontextmenü im Look des Docks: derselbe Acrylic-Blur, dieselbe Tönung, Rand und runde Ecken.
@@ -47,6 +49,8 @@ public:
     // Schließt ein offenes Menü ohne Auswahl (z. B. Klick aufs Dock)
     void Cancel() { Close(0); }
     [[nodiscard]] bool IsOpen() const { return open_; }
+    // Wurde der letzte Eintrag mit der rechten Maustaste gewählt?
+    [[nodiscard]] bool ChosenWithRightButton() const { return rightButton_; }
 
 private:
     template <typename T>
@@ -60,7 +64,10 @@ private:
     bool CreateSurface(UINT widthPx, UINT heightPx);
     void ReleaseSurface();
     void Draw();
-    [[nodiscard]] int HitTest(float yDip) const;
+    [[nodiscard]] int HitTest(float xDip, float yDip) const;
+    [[nodiscard]] bool IsGrid() const { return !items_.empty() && items_.front().tile; }
+    [[nodiscard]] D2D1_RECT_F Tile(std::size_t index) const;
+    void DrawTiles(ID2D1SolidColorBrush* brush);
     void SetHover(int index);
     void MoveHover(int direction);
     void Close(UINT result);
@@ -83,8 +90,10 @@ private:
     std::vector<float> tops_; // DIP, Oberkante je Eintrag
     float width_ = 0.0f;      // DIP
     float height_ = 0.0f;
+    int columns_ = 1;         // nur Raster
     float scale_ = 1.0f;
     bool hasChecks_ = false;
+    bool rightButton_ = false;
     int hover_ = -1;
     bool open_ = false;
     bool trackingLeave_ = false;

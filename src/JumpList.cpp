@@ -1,4 +1,5 @@
 #include "JumpList.h"
+#include "Lang.h"
 
 #include "Win32Util.h"
 
@@ -271,7 +272,7 @@ std::vector<JumpCategory> LoadJumpList(const std::wstring& appId, std::size_t ma
     const std::wstring hash = AppIdHash(appId);
     bool hadCustom = false;
     JumpCategory tasks;
-    tasks.title = L"Aufgaben";
+    tasks.title = Tr(L"Aufgaben", L"Tasks");
     tasks.tasks = true;
 
     std::vector<std::uint8_t> data =
@@ -300,7 +301,7 @@ std::vector<JumpCategory> LoadJumpList(const std::wstring& appId, std::size_t ma
                     ok = reader.U32(known);
                     if (ok)
                     {
-                        category.title = known == 1 ? L"Häufig verwendet" : L"Zuletzt verwendet";
+                        category.title = known == 1 ? Tr(L"Häufig verwendet", L"Frequent") : Tr(L"Zuletzt verwendet", L"Recent");
                         AddDocuments(appId, known == 1 ? ADLT_FREQUENT : ADLT_RECENT, maxPerCategory, category);
                     }
                 }
@@ -338,7 +339,7 @@ std::vector<JumpCategory> LoadJumpList(const std::wstring& appId, std::size_t ma
     if (!hadCustom)
     {
         JumpCategory category;
-        category.title = L"Zuletzt verwendet";
+        category.title = Tr(L"Zuletzt verwendet", L"Recent");
         AddDocuments(appId, ADLT_RECENT, maxPerCategory, category);
         if (!category.entries.empty())
             categories.push_back(std::move(category));

@@ -1,4 +1,5 @@
 #include "DockWindow.h"
+#include "Lang.h"
 
 #include "JumpList.h"
 #include "Launcher.h"
@@ -413,11 +414,6 @@ LRESULT DockWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
         }
         HidePreview();
         const WidgetHitResult widget = WidgetHitAt(lParam);
-        if (widget.kind == WidgetHit::TrayIcon)
-        {
-            HandleWidgetClick(widget, true);
-            return 0;
-        }
         if (widget.kind != WidgetHit::None)
         {
             POINT pt{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
@@ -488,6 +484,8 @@ LRESULT DockWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
         }
         else if (wParam == kSysMonTimer)
             SampleSystem();
+        else if (wParam == kUsageTimer)
+            claude_.RefreshUsage();
         return 0;
 
     case ClaudeService::kChangedMessage:
@@ -1059,6 +1057,9 @@ void DockWindow::ApplyDockSettings()
                                    static_cast<float>(dock_.magnifyRadius)));
     view_.SetHillMode(dock_.hoverHill);
     view_.SetShowStart(dock_.showStart);
+    SetLanguage(dock_.language); // vor den Widgets: sie messen Textbreiten
+    SetTheme(dock_.theme);
+    ApplyTheme(); // Hell/Dunkel aus dem Theme bzw. von Windows
     widgets_.SetMetrics(view_.GetMetrics());
     widgets_.SetToggles(dock_.widgets);
     ApplyWidgetServices();
@@ -1090,7 +1091,7 @@ MenuState DockWindow::BuildMenuState() const
         const auto& m = monitors[i];
         wchar_t label[96];
         swprintf_s(label, L"Monitor %zu  (%ld × %ld)%s", i + 1, m.rect.right - m.rect.left,
-                   m.rect.bottom - m.rect.top, m.primary ? L"  – Hauptbildschirm" : L"");
+                   m.rect.bottom - m.rect.top, m.primary ? Tr(L"  – Hauptbildschirm", L"  – Main display") : L"");
         state.monitors.emplace_back(label);
         if (m.handle == monitor_)
             state.selectedMonitor = static_cast<int>(i);
@@ -1166,13 +1167,13 @@ void DockWindow::ShowDockMenuPage(POINT point, MenuPage page)
 
         if (page == MenuPage::Main)
         {
-            add(C::TaskManager, L"Task-Manager");
+            add(C::TaskManager, Tr(L"Task-Manager", L"Task Manager"));
             separator();
-            add(C::PageWidgets, L"Widgets anpassen  ›");
-            add(C::OpenSettings, L"Einstellungen …");
+            add(C::PageWidgets, Tr(L"Widgets anpassen  ›", L"Customize widgets  ›"));
+            add(C::OpenSettings, Tr(L"Einstellungen …", L"Settings …"));
             separator();
-            add(C::ToggleTaskbar, state.taskbarHidden ? L"Windows-Taskleiste wiederherstellen" : L"Windows-Taskleiste ausblenden");
-            add(C::ToggleAutostart, L"Mit Windows starten", true, state.autostart);
+            add(C::ToggleTaskbar, state.taskbarHidden ? Tr(L"Windows-Taskleiste wiederherstellen", L"Restore Windows taskbar") : Tr(L"Windows-Taskleiste ausblenden", L"Hide Windows taskbar"));
+            add(C::ToggleAutostart, Tr(L"Mit Windows starten", L"Start with Windows"), true, state.autostart);
             if (state.monitors.size() > 1)
             {
                 separator();
@@ -1187,24 +1188,24 @@ void DockWindow::ShowDockMenuPage(POINT point, MenuPage page)
                 }
             }
             separator();
-            add(C::Exit, L"GlassDock beenden");
+            add(C::Exit, Tr(L"GlassDock beenden", L"Quit GlassDock"));
             items.back().danger = true;
         }
         else if (page == MenuPage::Widgets)
         {
             const WidgetToggles& w = dock_.widgets;
-            add(C::Back, L"‹  Zurück");
+            add(C::Back, Tr(L"‹  Zurück", L"‹  Back"));
             separator();
-            header(L"Im Dock anzeigen");
-            add(C::WidgetClaude, L"Claude-Status", true, w.claude);
-            add(C::WidgetMedia, L"Musik", true, w.media);
-            add(C::WidgetSysMon, L"Systemmonitor (CPU / RAM)", true, w.sysmon);
-            add(C::WidgetClipboard, L"Zwischenablage-Verlauf", true, w.clipboard);
-            add(C::WidgetStatus, L"WLAN, Lautstärke, Akku", true, w.status);
-            add(C::WidgetClock, L"Uhr", true, w.clock);
-            add(C::WidgetTray, L"Infobereich (Tray-Symbole)", true, w.tray);
+            header(Tr(L"Im Dock anzeigen", L"Show in dock"));
+            add(C::WidgetClaude, Tr(L"Claude-Status", L"Claude status"), true, w.claude);
+            add(C::WidgetMedia, Tr(L"Musik", L"Music"), true, w.media);
+            add(C::WidgetSysMon, Tr(L"Systemmonitor (CPU / RAM)", L"System monitor (CPU / RAM)"), true, w.sysmon);
+            add(C::WidgetClipboard, Tr(L"Zwischenablage-Verlauf", L"Clipboard history"), true, w.clipboard);
+            add(C::WidgetStatus, Tr(L"WLAN, Lautstärke, Akku", L"Wi-Fi, volume, battery"), true, w.status);
+            add(C::WidgetClock, Tr(L"Uhr", L"Clock"), true, w.clock);
+            add(C::WidgetTray, Tr(L"Infobereich (Tray-Symbole)", L"Notification area (tray icons)"), true, w.tray);
             separator();
-            add(C::OpenSettings, L"Alle Einstellungen …");
+            add(C::OpenSettings, Tr(L"Alle Einstellungen …", L"All settings …"));
         }
 
         const C command = static_cast<C>(ShowGlassMenu(items, anchor));
@@ -1239,29 +1240,29 @@ void DockWindow::ShowWidgetMenu(WidgetHit kind, POINT point)
     const wchar_t* name = L"Widget";
     switch (kind)
     {
-    case WidgetHit::TrayToggle: name = L"Infobereich"; break;
+    case WidgetHit::TrayToggle: name = Tr(L"Infobereich", L"Notification area"); break;
     case WidgetHit::MediaInfo:
     case WidgetHit::MediaPrevious:
     case WidgetHit::MediaPlayPause:
-    case WidgetHit::MediaNext: name = L"Musik"; break;
+    case WidgetHit::MediaNext: name = Tr(L"Musik", L"Music"); break;
     case WidgetHit::Status: name = L"Status"; break;
-    case WidgetHit::Clock: name = L"Uhr"; break;
-    case WidgetHit::Claude: name = L"Claude-Status"; break;
-    case WidgetHit::SysMon: name = L"Systemmonitor"; break;
-    case WidgetHit::Clipboard: name = L"Zwischenablage"; break;
+    case WidgetHit::Clock: name = Tr(L"Uhr", L"Clock"); break;
+    case WidgetHit::Claude: name = Tr(L"Claude-Status", L"Claude status"); break;
+    case WidgetHit::SysMon: name = Tr(L"Systemmonitor", L"System monitor"); break;
+    case WidgetHit::Clipboard: name = Tr(L"Zwischenablage", L"Clipboard"); break;
     default: break;
     }
 
     std::vector<GlassMenuItem> items;
     GlassMenuItem hide;
     hide.id = static_cast<UINT>(C::HideWidget);
-    hide.text = std::wstring(name) + L" ausblenden";
+    hide.text = std::wstring(Tr(L"", L"Hide ")) + name + Tr(L" ausblenden", L"");
     items.push_back(std::move(hide));
     if (kind == WidgetHit::Clipboard && !clipboard_.Entries().empty())
     {
         GlassMenuItem clear;
         clear.id = static_cast<UINT>(C::ClipboardClear);
-        clear.text = L"Verlauf leeren";
+        clear.text = Tr(L"Verlauf leeren", L"Clear history");
         items.push_back(std::move(clear));
     }
     GlassMenuItem line;
@@ -1269,7 +1270,7 @@ void DockWindow::ShowWidgetMenu(WidgetHit kind, POINT point)
     items.push_back(std::move(line));
     GlassMenuItem customize;
     customize.id = static_cast<UINT>(C::PageWidgets);
-    customize.text = L"Widgets anpassen  ›";
+    customize.text = Tr(L"Widgets anpassen  ›", L"Customize widgets  ›");
     items.push_back(std::move(customize));
 
     POINT anchor = point;
@@ -1469,6 +1470,16 @@ void DockWindow::OnSettingChanged(SettingId id, int value, bool commit)
         ApplyDockSettings();
         if (commit)
             settings_.SaveInt(L"MaxIconSize", d.maxIconSize);
+        break;
+    case SettingId::Theme:
+        d.theme = std::clamp(value, 0, kThemeCount - 1);
+        settings_.SaveTheme(d.theme);
+        ApplyDockSettings();
+        break;
+    case SettingId::Language:
+        d.language = static_cast<Language>(std::clamp(value, 0, 2));
+        settings_.SaveLanguage(d.language);
+        ApplyDockSettings();
         break;
     case SettingId::HoverMode:
         d.hoverHill = value == 0;
@@ -1679,7 +1690,8 @@ void DockWindow::RenderFrame()
 
 void DockWindow::ApplyTheme()
 {
-    const bool dark = AppsUseDarkTheme();
+    const Theme& theme = CurrentTheme();
+    const bool dark = theme.followSystem ? AppsUseDarkTheme() : theme.dark;
     if (dark == dark_)
         return;
     dark_ = dark;
@@ -1786,18 +1798,14 @@ WidgetHitResult DockWindow::WidgetHitAt(LPARAM lParam) const
                             static_cast<float>(GET_Y_LPARAM(lParam)) / scale);
 }
 
-void DockWindow::HandleWidgetClick(const WidgetHitResult& hit, bool right)
+void DockWindow::HandleWidgetClick(const WidgetHitResult& hit, bool /*right*/)
 {
     POINT cursor{};
     GetCursorPos(&cursor);
     switch (hit.kind)
     {
     case WidgetHit::TrayToggle:
-        widgets_.SetTrayExpanded(!widgets_.TrayExpanded());
-        OnWidgetsChanged();
-        break;
-    case WidgetHit::TrayIcon:
-        trayHost_.Click(hit.trayId, right, cursor);
+        ShowTrayMenu();
         break;
     case WidgetHit::MediaPlayPause:
         media_.TogglePlayPause();
@@ -1871,6 +1879,8 @@ void DockWindow::OnClaudeChanged()
         return;
     UINT nextMs = 0;
     const ClaudeInfo info = claude_.Read(nextMs);
+    if (dock_.widgets.claude)
+        claude_.RefreshUsage();
     // Läuft ein Zustand von selbst ab (z. B. "fertig" nach 20 min), dann genau dann neu lesen
     if (nextMs > 0)
         SetTimer(hwnd_, kClaudeExpiryTimer, nextMs, nullptr);
@@ -1880,7 +1890,7 @@ void DockWindow::OnClaudeChanged()
         return;
     widgets_.SetClaude(info);
     UpdateWidgetTimers();
-    RequestFrame();
+    OnWidgetsChanged(); // Breite ändert sich, wenn die Nutzungsspalte erscheint
 }
 
 void DockWindow::UpdateWidgetTimers()
@@ -1901,6 +1911,22 @@ void DockWindow::UpdateWidgetTimers()
         else
         {
             KillTimer(hwnd_, kSysMonTimer);
+        }
+    }
+
+    // Claude-Nutzung: alle 5 Minuten, solange das Widget zu sehen ist
+    const bool wantUsage = visible && dock_.widgets.claude;
+    if (wantUsage != usageTimerOn_)
+    {
+        usageTimerOn_ = wantUsage;
+        if (wantUsage)
+        {
+            claude_.RefreshUsage();
+            SetTimer(hwnd_, kUsageTimer, 5 * 60 * 1000, nullptr);
+        }
+        else
+        {
+            KillTimer(hwnd_, kUsageTimer);
         }
     }
 
@@ -1973,6 +1999,44 @@ void DockWindow::ActivateClaudeApp()
     ActivateWindow(search.found);
 }
 
+void DockWindow::ShowTrayMenu()
+{
+    // Nur die Symbole, als Raster wie das Überlauf-Fenster von Windows
+    std::vector<GlassMenuItem> items;
+    std::vector<std::uint64_t> ids;
+    for (const auto& entry : widgets_.TrayEntries())
+    {
+        GlassMenuItem item;
+        ids.push_back(entry.id);
+        item.id = static_cast<UINT>(ids.size()); // 0 = nichts gewählt
+        item.tile = true;
+        // Eigene Kopie: die App darf ihr Symbol ändern, während das Menü offen ist
+        item.icon = CopyIcon(entry.icon);
+        items.push_back(std::move(item));
+    }
+    if (items.empty())
+        return;
+
+    const D2D1_RECT_F bounds = widgets_.Bounds(WidgetHit::TrayToggle);
+    const float scale = Scale();
+    const POINT anchor{overlayRect_.left + ToPx((bounds.left + bounds.right) / 2.0f, scale),
+                       overlayRect_.top + ToPx(bounds.top, scale) - ToPx(6.0f, scale)};
+    const UINT command = ShowGlassMenu(items, anchor);
+    for (const GlassMenuItem& item : items)
+    {
+        if (item.icon)
+            DestroyIcon(item.icon);
+    }
+    if (command > 0 && command <= ids.size())
+    {
+        POINT cursor{};
+        GetCursorPos(&cursor);
+        trayHost_.Click(ids[command - 1], menu_.ChosenWithRightButton(), cursor);
+    }
+    RefreshHoverFromCursor();
+    UpdateReveal();
+}
+
 void DockWindow::ShowClipboardMenu()
 {
     // Das Fenster, in das eingefügt werden soll (das Dock selbst wird nie aktiv), und darin das
@@ -1988,7 +2052,7 @@ void DockWindow::ShowClipboardMenu()
     std::vector<GlassMenuItem> items;
     GlassMenuItem header;
     header.header = true;
-    header.text = entries.empty() ? L"Noch nichts kopiert" : L"Zwischenablage – Klick fügt ein";
+    header.text = entries.empty() ? Tr(L"Noch nichts kopiert", L"Nothing copied yet") : Tr(L"Zwischenablage – Klick fügt ein", L"Clipboard – click to paste");
     items.push_back(std::move(header));
     for (std::size_t i = 0; i < entries.size(); ++i)
     {
@@ -2004,7 +2068,7 @@ void DockWindow::ShowClipboardMenu()
         items.push_back(std::move(line));
         GlassMenuItem clear;
         clear.id = static_cast<UINT>(Tray::Command::ClipboardClear);
-        clear.text = L"Verlauf leeren";
+        clear.text = Tr(L"Verlauf leeren", L"Clear history");
         items.push_back(std::move(clear));
     }
 
@@ -2380,25 +2444,28 @@ void DockWindow::ShowItemMenu(std::size_t index)
     };
     // "Neues Fenster" nicht doppelt, wenn die App es schon als Aufgabe anbietet (z. B. Brave)
     const bool hasNewWindowTask = std::any_of(jumpEntries.begin(), jumpEntries.end(), [](const JumpEntry* e) {
-        return CompareStringEx(LOCALE_NAME_USER_DEFAULT, LINGUISTIC_IGNORECASE, e->text.c_str(), -1,
-                               L"Neues Fenster", -1, nullptr, nullptr, 0) == CSTR_EQUAL;
+        const auto is = [e](const wchar_t* title) {
+            return CompareStringEx(LOCALE_NAME_USER_DEFAULT, LINGUISTIC_IGNORECASE, e->text.c_str(), -1, title, -1,
+                                   nullptr, nullptr, 0) == CSTR_EQUAL;
+        };
+        return is(L"Neues Fenster") || is(L"New window");
     });
     if (!item.IsRunning())
     {
-        add(kOpen, L"Öffnen");
+        add(kOpen, Tr(L"Öffnen", L"Open"));
         separator();
     }
     else if (!hasNewWindowTask)
     {
-        add(kNewWindow, L"Neues Fenster");
+        add(kNewWindow, Tr(L"Neues Fenster", L"New window"));
         separator();
     }
-    add(kTogglePin, item.pinned ? L"Vom Dock lösen" : L"Im Dock behalten");
+    add(kTogglePin, item.pinned ? Tr(L"Vom Dock lösen", L"Remove from Dock") : Tr(L"Im Dock behalten", L"Keep in Dock"));
     if (item.IsRunning())
     {
         separator();
-        add(kCloseAll, item.windows.size() > 1 ? L"Alle Fenster schließen" : L"Fenster schließen");
-        add(kQuit, L"Beenden");
+        add(kCloseAll, item.windows.size() > 1 ? Tr(L"Alle Fenster schließen", L"Close all windows") : Tr(L"Fenster schließen", L"Close window"));
+        add(kQuit, Tr(L"Beenden", L"Quit"));
         items.back().danger = true;
     }
 

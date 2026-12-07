@@ -1,6 +1,8 @@
 ﻿#include "Widgets.h"
 
 #include "IconCache.h"
+#include "Lang.h"
+#include "Theme.h"
 #include "Win32Util.h"
 
 #include <algorithm>
@@ -20,16 +22,13 @@ constexpr wchar_t kGlyphPlay = 0xE768;
 constexpr wchar_t kGlyphPause = 0xE769;
 constexpr wchar_t kGlyphPrevious = 0xE892;
 constexpr wchar_t kGlyphNext = 0xE893;
-constexpr wchar_t kGlyphChevronLeft = 0xE76B;
-constexpr wchar_t kGlyphChevronRight = 0xE76C;
+constexpr wchar_t kGlyphChevronUp = 0xE70E;
 constexpr wchar_t kGlyphPaste = 0xE77F;
 
 // Anteile an der Pillenhöhe H
 constexpr float kInset = 0.12f;      // Rand um das Cover
 constexpr float kMediaText = 3.4f;   // Breite der Titelspalte
 constexpr float kMediaButton = 0.66f;
-constexpr float kTraySlot = 0.74f;
-constexpr float kTrayIcon = 0.47f;
 constexpr float kToggle = 0.78f;
 constexpr float kStatusGlyph = 0.5f;
 constexpr float kStatusSpace = 0.2f;
@@ -37,6 +36,7 @@ constexpr float kBattery = 0.62f;
 constexpr float kClaudeIcon = 0.62f;  // Platz für das Claude-Symbol
 constexpr float kSysBar = 1.05f;      // Länge der CPU/RAM-Balken
 constexpr float kClipSlot = 0.95f;
+constexpr float kUsageBar = 0.9f;     // Länge der Nutzungsbalken
 
 // Claude-Orange
 constexpr D2D1_COLOR_F kClaudeOrange{0.851f, 0.467f, 0.341f, 1.0f};
@@ -46,13 +46,14 @@ std::wstring ClaudeSubText(const ClaudeInfo& c)
     switch (c.state)
     {
     case ClaudeInfo::State::Working:
-        return c.working > 1 ? L"arbeitet · " + std::to_wstring(c.working) : std::wstring(L"arbeitet…");
+        return c.working > 1 ? std::wstring(Tr(L"arbeitet · ", L"working · ")) + std::to_wstring(c.working)
+                             : std::wstring(Tr(L"arbeitet…", L"working…"));
     case ClaudeInfo::State::Waiting:
-        return L"wartet auf dich";
+        return Tr(L"wartet auf dich", L"waiting for you");
     case ClaudeInfo::State::Done:
-        return L"fertig ✓";
+        return Tr(L"fertig ✓", L"done ✓");
     default:
-        return L"bereit";
+        return Tr(L"bereit", L"ready");
     }
 }
 
@@ -166,26 +167,12 @@ void WidgetBar::SetTray(const std::vector<TrayIcon>& icons, bool available)
     {
         if (icon.hidden || !icon.icon)
             continue;
-        next.push_back({icon.id, icon.iconVersion, icon.icon, icon.tip, {}});
+        next.push_back({icon.id, icon.icon, icon.tip});
     }
     if (next.size() != tray_.size() || available != trayAvailable_)
         dirty_ = true;
     tray_ = std::move(next);
     trayAvailable_ = available;
-
-    // Bitmaps verschwundener Symbole freigeben
-    std::erase_if(trayBitmaps_, [&](const auto& entry) {
-        return std::none_of(tray_.begin(), tray_.end(), [&](const TrayEntry& e) { return e.id == entry.first; });
-    });
-}
-
-void WidgetBar::SetTrayExpanded(bool expanded)
-{
-    if (expanded != trayExpanded_)
-    {
-        trayExpanded_ = expanded;
-        dirty_ = true;
-    }
 }
 
 void WidgetBar::SetToggles(const WidgetToggles& toggles)
@@ -198,7 +185,10 @@ void WidgetBar::SetToggles(const WidgetToggles& toggles)
 
 void WidgetBar::SetClaude(const ClaudeInfo& claude)
 {
-    claude_ = claude; // Breite ist fest (längster Text), kein Neumessen nötig
+    // Breite ist fest (längste Texte); nur die Nutzungsspalte kommt oder geht
+    if (claude.HasUsage() != claude_.HasUsage())
+        dirty_ = true;
+    claude_ = claude;
 }
 
 void WidgetBar::SetSysInfo(const SysInfo& sys)
@@ -219,9 +209,9 @@ bool WidgetBar::SetHover(const WidgetHitResult& hit)
     return true;
 }
 
-bool WidgetBar::IsHovered(WidgetHit kind, std::uint64_t trayId) const
+bool WidgetBar::IsHovered(WidgetHit kind) const
 {
-    return hover_.kind == kind && (kind != WidgetHit::TrayIcon || hover_.trayId == trayId);
+    return hover_.kind == kind;
 }
 
 float WidgetBar::MeasureText(const std::wstring& text, IDWriteTextFormat* format) const
@@ -245,9 +235,7 @@ void WidgetBar::Measure()
     trayWidth_ = 0.0f;
     if (toggles_.tray && trayAvailable_ && !tray_.empty())
     {
-        trayWidth_ = h * kToggle;
-        if (trayExpanded_)
-            trayWidth_ += static_cast<float>(tray_.size()) * h * kTraySlot + h * kInset;
+        trayWidth_ = h * kToggle; // nur der Pfeil; die Symbole stehen im Menü darüber
     }
 
     mediaWidth_ = 0.0f;
@@ -261,9 +249,19 @@ void WidgetBar::Measure()
     if (toggles_.claude)
     {
         claudeTextWidth_ = MeasureText(L"Claude", titleFormat_.Get());
-        for (const wchar_t* text : {L"wartet auf dich", L"arbeitet · 10", L"fertig ✓", L"arbeitet…"})
+        for (const wchar_t* text : {Tr(L"wartet auf dich", L"waiting for you"), Tr(L"arbeitet · 10", L"working · 10"),
+                                    Tr(L"fertig ✓", L"done ✓"), Tr(L"arbeitet…", L"working…")})
             claudeTextWidth_ = std::max(claudeTextWidth_, MeasureText(text, subFormat_.Get()));
         claudeWidth_ = h * kInset + h * kClaudeIcon + h * 0.14f + claudeTextWidth_ + pad;
+        usageWidth_ = 0.0f;
+        if (claude_.HasUsage())
+        {
+            usageLabelWidth_ = std::max(MeasureText(Tr(L"5 Std", L"5h"), subFormat_.Get()),
+                                        MeasureText(Tr(L"Woche", L"Week"), subFormat_.Get()));
+            usageWidth_ = usageLabelWidth_ + h * 0.14f + h * kUsageBar + h * 0.14f +
+                          MeasureText(L"100%", subFormat_.Get());
+            claudeWidth_ += usageWidth_ + h * 0.2f;
+        }
     }
 
     sysWidth_ = 0.0f;
@@ -293,7 +291,7 @@ void WidgetBar::Measure()
 
     totalWidth_ = 0.0f;
     int count = 0;
-    for (const float w : {trayWidth_, mediaWidth_, claudeWidth_, sysWidth_, clipWidth_, statusWidth_, clockWidth_})
+    for (const float w : {mediaWidth_, claudeWidth_, sysWidth_, clipWidth_, trayWidth_, statusWidth_, clockWidth_})
     {
         if (w <= 0.0f)
             continue;
@@ -328,22 +326,13 @@ void WidgetBar::Arrange(float left, float pillTop)
         return r;
     };
 
-    trayRect_ = take(trayWidth_);
     mediaRect_ = take(mediaWidth_);
     claudeRect_ = take(claudeWidth_);
     sysRect_ = take(sysWidth_);
     clipRect_ = take(clipWidth_);
+    trayRect_ = take(trayWidth_);
     statusRect_ = take(statusWidth_);
     clockRect_ = take(clockWidth_);
-
-    // Tray: Symbole links, Umschalter rechts
-    trayToggleRect_ = D2D1::RectF(trayRect_.right - h * kToggle, pillTop, trayRect_.right, bottom);
-    float tx = trayRect_.left + h * kInset;
-    for (TrayEntry& entry : tray_)
-    {
-        entry.rect = trayExpanded_ ? D2D1::RectF(tx, pillTop, tx + h * kTraySlot, bottom) : D2D1::RectF(0, 0, 0, 0);
-        tx += h * kTraySlot;
-    }
 
     // Musik: Cover + Titel sind ein Bereich, rechts drei Knöpfe
     const float button = h * kMediaButton;
@@ -359,11 +348,6 @@ WidgetHitResult WidgetBar::HitTest(float x, float y) const
     if (Contains(trayRect_, x, y))
     {
         hit.kind = WidgetHit::TrayToggle;
-        for (const TrayEntry& entry : tray_)
-        {
-            if (Contains(entry.rect, x, y))
-                return {WidgetHit::TrayIcon, entry.id};
-        }
         return hit;
     }
     if (Contains(mediaRect_, x, y))
@@ -396,7 +380,6 @@ D2D1_RECT_F WidgetBar::Bounds(WidgetHit kind) const
     switch (kind)
     {
     case WidgetHit::TrayToggle:
-    case WidgetHit::TrayIcon:
         return trayRect_;
     case WidgetHit::Status:
         return statusRect_;
@@ -413,20 +396,9 @@ D2D1_RECT_F WidgetBar::Bounds(WidgetHit kind) const
     }
 }
 
-std::wstring WidgetBar::TrayTip(std::uint64_t id) const
-{
-    for (const TrayEntry& entry : tray_)
-    {
-        if (entry.id == id)
-            return entry.tip;
-    }
-    return {};
-}
-
 void WidgetBar::ReleaseDeviceResources()
 {
     cover_.Reset();
-    trayBitmaps_.clear();
     roundStroke_.Reset();
 }
 
@@ -532,7 +504,7 @@ void WidgetBar::DrawMedia(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush)
     brush->SetColor(fg);
     if (titleFormat_)
         titleFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
-    DrawLabel(dc, brush, media_.title.empty() ? L"Wiedergabe" : media_.title, titleFormat_.Get(),
+    DrawLabel(dc, brush, media_.title.empty() ? Tr(L"Wiedergabe", L"Now playing") : media_.title, titleFormat_.Get(),
              D2D1::RectF(textLeft, m.top + h * 0.10f, textRight, m.top + h * 0.54f));
     brush->SetColor(D2D1::ColorF(fg.r, fg.g, fg.b, fg.a * 0.62f));
     if (subFormat_)
@@ -559,55 +531,9 @@ void WidgetBar::DrawMedia(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush)
 
 void WidgetBar::DrawTray(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush)
 {
-    const float h = metrics_.pillHeight;
-    DrawPill(dc, brush, trayRect_, false);
-    const D2D1_COLOR_F fg = dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.9f) : D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.85f);
-
-    float dpiX = 96.0f;
-    float dpiY = 96.0f;
-    dc->GetDpi(&dpiX, &dpiY);
-    const float iconDip = h * kTrayIcon;
-    const UINT iconPx = static_cast<UINT>(std::lround(iconDip * dpiX / 96.0f));
-
-    for (const TrayEntry& entry : tray_)
-    {
-        if (entry.rect.right <= entry.rect.left)
-            continue;
-        if (IsHovered(WidgetHit::TrayIcon, entry.id))
-        {
-            brush->SetColor(dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.14f) : D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.10f));
-            const float inset = h * 0.1f;
-            const D2D1_RECT_F bg = D2D1::RectF(entry.rect.left + inset * 0.3f, entry.rect.top + inset,
-                                               entry.rect.right - inset * 0.3f, entry.rect.bottom - inset);
-            dc->FillRoundedRectangle(D2D1::RoundedRect(bg, h * 0.12f, h * 0.12f), brush);
-        }
-
-        TrayBitmap& cached = trayBitmaps_[entry.id];
-        if (!cached.bitmap || cached.iconVersion != entry.iconVersion || cached.px != iconPx)
-        {
-            cached.bitmap = CreateIconBitmap(dc, entry.icon, iconPx);
-            cached.iconVersion = entry.iconVersion;
-            cached.px = iconPx;
-        }
-        if (cached.bitmap)
-        {
-            const float cx = (entry.rect.left + entry.rect.right) / 2.0f;
-            const float cy = (entry.rect.top + entry.rect.bottom) / 2.0f;
-            const D2D1_RECT_F r = D2D1::RectF(cx - iconDip / 2.0f, cy - iconDip / 2.0f, cx + iconDip / 2.0f,
-                                              cy + iconDip / 2.0f);
-            dc->DrawBitmap(cached.bitmap.Get(), r, 1.0f, D2D1_INTERPOLATION_MODE_LINEAR, nullptr, nullptr);
-        }
-    }
-
-    if (IsHovered(WidgetHit::TrayToggle))
-    {
-        brush->SetColor(dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.10f) : D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.07f));
-        const float r = metrics_.pillRadius;
-        dc->FillRoundedRectangle(D2D1::RoundedRect(trayToggleRect_, r, r), brush);
-    }
-    brush->SetColor(fg);
-    DrawGlyph(dc, brush, trayExpanded_ ? kGlyphChevronRight : kGlyphChevronLeft, smallGlyphFormat_.Get(),
-              trayToggleRect_);
+    DrawPill(dc, brush, trayRect_, IsHovered(WidgetHit::TrayToggle));
+    brush->SetColor(dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.9f) : D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.85f));
+    DrawGlyph(dc, brush, kGlyphChevronUp, smallGlyphFormat_.Get(), trayRect_);
 }
 
 void WidgetBar::Draw(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush, bool dark, float separatorX)
@@ -666,7 +592,7 @@ void WidgetBar::DrawStatus(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush)
         DrawGlyph(dc, brush, status_.muted ? kGlyphMute : kGlyphVolume, glyphFormat_.Get(),
                   D2D1::RectF(x, t, x + h * kStatusGlyph, b));
         x += h * kStatusGlyph + h * 0.06f;
-        DrawLabel(dc, brush, status_.muted ? std::wstring(L"Aus") : std::to_wstring(status_.volume) + L"%",
+        DrawLabel(dc, brush, status_.muted ? std::wstring(Tr(L"Aus", L"Off")) : std::to_wstring(status_.volume) + L"%",
                   valueFormat_.Get(), D2D1::RectF(x, t, x + percentWidth_ + 2.0f, b));
         x += percentWidth_;
     }
@@ -748,7 +674,46 @@ void WidgetBar::DrawClaude(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush)
 
     // Text: "Claude" + Zustand
     const float textLeft = r.left + h * kInset + h * kClaudeIcon + h * 0.14f;
-    const float textRight = r.right - metrics_.pillPadX * 0.5f;
+    float textRight = r.right - metrics_.pillPadX * 0.5f;
+    if (claude_.HasUsage())
+    {
+        // Rechte Spalte: oben das 5-Stunden-Fenster, unten die Woche
+        const float left = r.right - metrics_.pillPadX - usageWidth_;
+        // Aufbau wie beim Systemmonitor: Name, Balken, Prozent
+        const float barLeft = left + usageLabelWidth_ + h * 0.14f;
+        const float barRight = barLeft + h * kUsageBar;
+        const float barH = std::max(3.0f, h * 0.11f);
+        const auto line = [&](const wchar_t* name, int percent, float top, float bottom) {
+            const float cy = (top + bottom) / 2.0f;
+            brush->SetColor(D2D1::ColorF(fg.r, fg.g, fg.b, fg.a * 0.62f));
+            DrawLabel(dc, brush, name, subFormat_.Get(), D2D1::RectF(left, top, barLeft, bottom));
+
+            const D2D1_RECT_F track = D2D1::RectF(barLeft, cy - barH / 2.0f, barRight, cy + barH / 2.0f);
+            brush->SetColor(dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.16f) : D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.12f));
+            dc->FillRoundedRectangle(D2D1::RoundedRect(track, barH / 2.0f, barH / 2.0f), brush);
+            if (percent > 0)
+            {
+                D2D1_RECT_F fill = track;
+                fill.right = fill.left + std::max(barH, (track.right - track.left) * static_cast<float>(percent) / 100.0f);
+                if (percent >= 90)
+                    brush->SetColor(D2D1::ColorF(0.95f, 0.33f, 0.30f, 1.0f));
+                else if (percent >= 70)
+                    brush->SetColor(D2D1::ColorF(1.0f, 0.68f, 0.25f, 1.0f));
+                else
+                    brush->SetColor(kClaudeOrange);
+                dc->FillRoundedRectangle(D2D1::RoundedRect(fill, barH / 2.0f, barH / 2.0f), brush);
+            }
+
+            brush->SetColor(fg);
+            DrawLabel(dc, brush, percent < 0 ? std::wstring(L"–") : std::to_wstring(percent) + L"%", subFormat_.Get(),
+                      D2D1::RectF(barRight + h * 0.14f, top, r.right, bottom));
+        };
+        if (subFormat_)
+            subFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+        line(Tr(L"5 Std", L"5h"), claude_.fiveHour, r.top + h * 0.10f, r.top + h * 0.50f);
+        line(Tr(L"Woche", L"Week"), claude_.week, r.top + h * 0.50f, r.top + h * 0.90f);
+        textRight = left - h * 0.2f;
+    }
     if (titleFormat_)
         titleFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
     if (subFormat_)
@@ -796,7 +761,7 @@ void WidgetBar::DrawSysMon(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush)
         else if (percent >= 70)
             brush->SetColor(D2D1::ColorF(1.0f, 0.68f, 0.25f, 1.0f));
         else
-            brush->SetColor(D2D1::ColorF(0.36f, 0.64f, 1.0f, 1.0f));
+            brush->SetColor(CurrentTheme().accent);
         dc->FillRoundedRectangle(D2D1::RoundedRect(fill, barH / 2.0f, barH / 2.0f), brush);
 
         brush->SetColor(fg);
@@ -821,7 +786,7 @@ void WidgetBar::DrawClipboard(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brus
     {
         const float d = h * 0.34f;
         const D2D1_RECT_F badge = D2D1::RectF(r.right - d - h * 0.08f, r.top + h * 0.08f, r.right - h * 0.08f, r.top + h * 0.08f + d);
-        brush->SetColor(D2D1::ColorF(0.36f, 0.64f, 1.0f, 1.0f));
+        brush->SetColor(CurrentTheme().accent);
         dc->FillEllipse(D2D1::Ellipse(D2D1::Point2F((badge.left + badge.right) / 2.0f, (badge.top + badge.bottom) / 2.0f),
                                       d / 2.0f, d / 2.0f),
                         brush);

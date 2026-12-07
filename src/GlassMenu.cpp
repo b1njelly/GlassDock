@@ -1,5 +1,7 @@
 #include "GlassMenu.h"
 
+#include "IconCache.h"
+#include "Theme.h"
 #include "Win32Util.h"
 
 #include <windowsx.h>
@@ -19,6 +21,12 @@ constexpr float kItemHeight = 26.0f;
 constexpr float kSeparatorHeight = 9.0f;
 constexpr float kPadX = 14.0f;      // Text-Einzug
 constexpr float kCheckColumn = 18.0f;
+constexpr float kIconColumn = 24.0f;
+constexpr float kIconSize = 16.0f;
+constexpr float kTileSize = 40.0f;  // Raster: Zelle, Rand, Symbol
+constexpr float kTilePad = 7.0f;
+constexpr float kTileIcon = 20.0f;
+constexpr int kMaxColumns = 5;
 constexpr float kHighlightInset = 5.0f;
 constexpr float kMinWidth = 170.0f;
 constexpr float kMaxWidth = 340.0f;    // lange Titel (z. B. Webseiten) werden mit "…" gekürzt
@@ -78,10 +86,28 @@ bool GlassMenu::EnsureText()
     return true;
 }
 
+D2D1_RECT_F GlassMenu::Tile(std::size_t index) const
+{
+    const float x = kTilePad + static_cast<float>(static_cast<int>(index) % columns_) * kTileSize;
+    const float y = kTilePad + static_cast<float>(static_cast<int>(index) / columns_) * kTileSize;
+    return D2D1::RectF(x, y, x + kTileSize, y + kTileSize);
+}
+
 void GlassMenu::Measure()
 {
+    if (IsGrid())
+    {
+        const int count = static_cast<int>(items_.size());
+        columns_ = std::min(count, kMaxColumns);
+        const int rows = (count + columns_ - 1) / columns_;
+        width_ = 2.0f * kTilePad + static_cast<float>(columns_) * kTileSize;
+        height_ = 2.0f * kTilePad + static_cast<float>(rows) * kTileSize;
+        tops_.clear();
+        return;
+    }
     hasChecks_ = std::any_of(items_.begin(), items_.end(), [](const GlassMenuItem& i) { return i.checkable; });
-    const float textLeft = kPadX + (hasChecks_ ? kCheckColumn : 0.0f);
+    const bool hasIcons = std::any_of(items_.begin(), items_.end(), [](const GlassMenuItem& i) { return i.icon != nullptr; });
+    const float textLeft = kPadX + (hasChecks_ ? kCheckColumn : 0.0f) + (hasIcons ? kIconColumn : 0.0f);
 
     float widest = 0.0f;
     tops_.clear();
@@ -151,6 +177,7 @@ UINT GlassMenu::Show(const std::vector<GlassMenuItem>& items, POINT anchor, UINT
 
     hover_ = -1;
     result_ = 0;
+    rightButton_ = false;
     open_ = true;
     trackingLeave_ = false;
     SetWindowPos(hwnd_, HWND_TOPMOST, x, y, widthPx, heightPx, SWP_NOACTIVATE);
@@ -284,8 +311,12 @@ void GlassMenu::Draw()
         const D2D1_ROUNDED_RECT shape =
             D2D1::RoundedRect(D2D1::RectF(0.5f, 0.5f, width_ - 0.5f, height_ - 0.5f), radius, radius);
 
+        if (IsGrid())
+            DrawTiles(brush.Get());
+        else
+        {
         // Wie die Dock-Leiste: leichte Tönung über dem Blur, dezenter Rand
-        brush->SetColor(dark_ ? D2D1::ColorF(0.08f, 0.08f, 0.10f, 0.30f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.34f));
+        brush->SetColor(Glass(dark_ ? D2D1::ColorF(0.08f, 0.08f, 0.10f, 0.30f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.34f), 0.68f));
         dc_->FillRoundedRectangle(shape, brush.Get());
         brush->SetColor(dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.20f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.55f));
         dc_->DrawRoundedRectangle(shape, brush.Get(), 1.0f);
@@ -351,9 +382,18 @@ void GlassMenu::Draw()
                         dc_->DrawGeometry(check.Get(), brush.Get(), 1.6f);
                 }
             }
+            float itemLeft = textLeft;
+            if (item.icon)
+            {
+                const float y = top + (kItemHeight - kIconSize) / 2.0f;
+                if (const auto bitmap = CreateIconBitmap(dc_.Get(), item.icon, static_cast<UINT>(std::lround(kIconSize * scale_))))
+                    dc_->DrawBitmap(bitmap.Get(), D2D1::RectF(textLeft, y, textLeft + kIconSize, y + kIconSize));
+                itemLeft += kIconColumn;
+            }
             dc_->DrawTextW(item.text.c_str(), static_cast<UINT32>(item.text.size()), font_.Get(),
-                           D2D1::RectF(textLeft, top, width_ - kPadX, top + kItemHeight), brush.Get(),
+                           D2D1::RectF(itemLeft, top, width_ - kPadX, top + kItemHeight), brush.Get(),
                            D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        }
         }
     }
 
@@ -372,8 +412,62 @@ void GlassMenu::Draw()
     }
 }
 
-int GlassMenu::HitTest(float yDip) const
+void GlassMenu::DrawTiles(ID2D1SolidColorBrush* brush)
 {
+    // Dasselbe Glas wie die Dock-Leiste: gleiche Tönung, Glanz von oben, heller Rand
+    const float radius = backdrop_.CornerRadiusDip();
+    const D2D1_ROUNDED_RECT shape =
+        D2D1::RoundedRect(D2D1::RectF(0.5f, 0.5f, width_ - 0.5f, height_ - 0.5f), radius, radius);
+    brush->SetColor(Glass(dark_ ? D2D1::ColorF(0.08f, 0.08f, 0.10f, 0.22f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.28f), 0.58f));
+    dc_->FillRoundedRectangle(shape, brush);
+
+    const D2D1_GRADIENT_STOP stops[] = {
+        {0.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, dark_ ? 0.16f : 0.30f)},
+        {0.55f, D2D1::ColorF(1.0f, 1.0f, 1.0f, dark_ ? 0.04f : 0.08f)},
+        {1.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.0f)},
+    };
+    ComPtr<ID2D1GradientStopCollection> collection;
+    ComPtr<ID2D1LinearGradientBrush> gloss;
+    if (SUCCEEDED(dc_->CreateGradientStopCollection(stops, ARRAYSIZE(stops), &collection)) &&
+        SUCCEEDED(dc_->CreateLinearGradientBrush(
+            D2D1::LinearGradientBrushProperties(D2D1::Point2F(0.0f, 0.0f), D2D1::Point2F(0.0f, height_)),
+            collection.Get(), &gloss)))
+        dc_->FillRoundedRectangle(shape, gloss.Get());
+
+    brush->SetColor(dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.20f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.55f));
+    dc_->DrawRoundedRectangle(shape, brush, 1.0f);
+
+    for (std::size_t i = 0; i < items_.size(); ++i)
+    {
+        const D2D1_RECT_F cell = Tile(i);
+        if (static_cast<int>(i) == hover_)
+        {
+            brush->SetColor(dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.16f) : D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.09f));
+            dc_->FillRoundedRectangle(
+                D2D1::RoundedRect(D2D1::RectF(cell.left + 2.0f, cell.top + 2.0f, cell.right - 2.0f, cell.bottom - 2.0f),
+                                  8.0f, 8.0f),
+                brush);
+        }
+        const float inset = (kTileSize - kTileIcon) / 2.0f;
+        if (const auto bitmap = CreateIconBitmap(dc_.Get(), items_[i].icon,
+                                                 static_cast<UINT>(std::lround(kTileIcon * scale_))))
+            dc_->DrawBitmap(bitmap.Get(), D2D1::RectF(cell.left + inset, cell.top + inset, cell.right - inset,
+                                                      cell.bottom - inset));
+    }
+}
+
+int GlassMenu::HitTest(float xDip, float yDip) const
+{
+    if (IsGrid())
+    {
+        for (std::size_t i = 0; i < items_.size(); ++i)
+        {
+            const D2D1_RECT_F r = Tile(i);
+            if (xDip >= r.left && xDip < r.right && yDip >= r.top && yDip < r.bottom)
+                return static_cast<int>(i);
+        }
+        return -1;
+    }
     for (std::size_t i = 0; i < items_.size() && i < tops_.size(); ++i)
     {
         const GlassMenuItem& item = items_[i];
@@ -435,7 +529,8 @@ LRESULT GlassMenu::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
             tme.hwndTrack = hwnd_;
             trackingLeave_ = TrackMouseEvent(&tme) != FALSE;
         }
-        SetHover(HitTest(static_cast<float>(GET_Y_LPARAM(lParam)) / scale_));
+        SetHover(HitTest(static_cast<float>(GET_X_LPARAM(lParam)) / scale_,
+                         static_cast<float>(GET_Y_LPARAM(lParam)) / scale_));
         return 0;
     case WM_MOUSELEAVE:
         trackingLeave_ = false;
@@ -444,17 +539,23 @@ LRESULT GlassMenu::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
     case WM_LBUTTONUP:
     case WM_RBUTTONUP:
     {
-        const int hit = HitTest(static_cast<float>(GET_Y_LPARAM(lParam)) / scale_);
+        const int hit = HitTest(static_cast<float>(GET_X_LPARAM(lParam)) / scale_,
+                                static_cast<float>(GET_Y_LPARAM(lParam)) / scale_);
         if (hit >= 0)
+        {
+            rightButton_ = msg == WM_RBUTTONUP;
             Close(items_[static_cast<std::size_t>(hit)].id);
+        }
         return 0;
     }
     case WM_KEYDOWN:
         switch (wParam)
         {
+        case VK_LEFT:
         case VK_UP:
             MoveHover(-1);
             break;
+        case VK_RIGHT:
         case VK_DOWN:
             MoveHover(1);
             break;

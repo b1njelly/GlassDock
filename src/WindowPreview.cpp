@@ -1,4 +1,6 @@
 #include "WindowPreview.h"
+#include "Lang.h"
+#include "Theme.h"
 
 #include "Win32Util.h"
 
@@ -127,7 +129,7 @@ bool WindowPreview::Show(const std::wstring& key, const std::vector<HWND>& windo
         cell.hwnd = window;
         wchar_t title[256] = {};
         GetWindowTextW(window, title, ARRAYSIZE(title)); // liest den gespeicherten Text, blockiert nicht
-        cell.title = title[0] ? title : L"Fenster";
+        cell.title = title[0] ? title : Tr(L"Fenster", L"Window");
 
         // Live-Bild; minimierte Fenster liefern oft nur die Titelleiste -> dann App-Icon zeigen
         SIZE source{};
@@ -410,7 +412,7 @@ void WindowPreview::Draw()
             D2D1::RoundedRect(D2D1::RectF(0.5f, 0.5f, width_ - 0.5f, height_ - 0.5f), radius, radius);
 
         // Wie die Dock-Leiste: leichte Tönung über dem Blur, dezenter Rand
-        brush->SetColor(dark_ ? D2D1::ColorF(0.08f, 0.08f, 0.10f, 0.30f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.34f));
+        brush->SetColor(Glass(dark_ ? D2D1::ColorF(0.08f, 0.08f, 0.10f, 0.30f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.34f), 0.68f));
         dc_->FillRoundedRectangle(shape, brush.Get());
         brush->SetColor(dark_ ? D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.20f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.55f));
         dc_->DrawRoundedRectangle(shape, brush.Get(), 1.0f);

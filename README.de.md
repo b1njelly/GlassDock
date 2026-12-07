@@ -4,23 +4,23 @@
 
 Ein Dock im macOS-Stil für Windows 11 (und Windows 10 22H2). Es ersetzt die Windows-Taskleiste.
 Geschrieben in C++20 mit Win32, Direct2D und DirectComposition, ohne Fremdbibliotheken.
-Die EXE hat rund 640 KB und läuft ohne Installation und ohne Admin-Rechte.
+Die EXE hat rund 700 KB und läuft ohne Installation und ohne Admin-Rechte.
 
 <p align="left">
   <a href="https://ko-fi.com/b1njelly"><img alt="GlassDock auf Ko-fi unterstützen" src="https://img.shields.io/badge/GlassDock_unterst%C3%BCtzen-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white"></a>
   <a href="../../releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/b1njelly/GlassDock?style=for-the-badge&label=Download&color=5AA2FF"></a>
 </p>
 
-## ✨ Neu in 1.1
+## ✨ Neu in 1.2
 
-<img src="docs/settings.gif" width="560" alt="Einstellungsfenster: ein Widget ausschalten und die Dock-Größe ändern, sofort sichtbar">
+<img src="docs/themes.png" width="480" alt="Themes-Seite im Einstellungsfenster mit sieben Farbschemata">
 
-- **Einstellungsfenster** im Glas-Look des Docks: Schalter und Regler für Widgets, Symbolgröße, Vergrößerung, Genie-Tempo, automatisches Ausblenden und mehr. Jede Änderung wirkt sofort. Rechtsklick aufs Dock → *Einstellungen …* oder `GlassDock.exe --settings`.
-- **Neue Widgets:** Claude-Code-Status (*arbeitet*, *wartet auf dich*, *fertig*), CPU und RAM live, Zwischenablage-Verlauf (die letzten 10 Texte, ein Klick fügt ein).
+- **7 Themes:** Wie Windows, Mitternacht, Graphit, Rosé, Wald, Abendrot und Frost.
+- **Deutsch und Englisch**, in den Einstellungen umschaltbar.
+- **Infobereich** als Glas-Raster mit Symbolen hinter einem Pfeil neben der Uhr.
+- **Claude-Nutzung:** 5-Stunden- und Wochenlimit mit Balken im Claude-Widget.
 
-![Die neuen Widgets: Claude-Status, CPU und RAM, Zwischenablage-Verlauf](docs/widgets.png)
-
-[Alle Änderungen in den Release-Notes →](../../releases/tag/v1.1.0)
+[Alle Änderungen in den Release Notes →](../../releases/tag/v1.2.0)
 
 ## Features
 
@@ -58,14 +58,15 @@ Die EXE hat rund 640 KB und läuft ohne Installation und ohne Admin-Rechte.
   - Etwa eine Sekunde auf dem Icon halten: Die App kommt nach vorne, die Datei kann dann direkt in ihr Fenster gezogen werden.
   - Programm (`.exe`) oder Verknüpfung auf eine freie Stelle ziehen: Die App wird angeheftet.
 - **Umsortieren per Drag & Drop:** Icon ziehen, die Nachbarn weichen aus; die Reihenfolge der angehefteten Apps wird gespeichert.
-- **Widget-Leiste:** Infobereich (Tray-Icons), Medien-Steuerung, WLAN, Lautstärke, Akku, Uhr und Datum.
+- **Widget-Leiste:** Medien-Steuerung, WLAN, Lautstärke, Akku, Uhr und Datum. Der Pfeil daneben öffnet den Infobereich als Symbol-Raster über dem Dock; Links- und Rechtsklick wirken wie in der Taskleiste.
+- **Themes:** Wie Windows, Mitternacht, Graphit, Rosé, Wald, Abendrot und Frost (Einstellungen → **Themes** oder `Theme=` in der `settings.ini`).
 - **Claude-Widget:** zeigt, was [Claude Code](https://claude.com/claude-code) gerade macht: *arbeitet…* (drehendes Symbol), *wartet auf dich* (orange), *fertig ✓* (grün). Ein Klick holt das Claude-Fenster nach vorne. Braucht einmalig Hooks, siehe [Claude-Widget](#claude-widget).
-- **Systemmonitor:** CPU- und RAM-Balken, ab 70 % orange und ab 90 % rot. Ein Klick öffnet den Task-Manager. Als einziges Widget misst er im Takt (alle 2 s, nur solange das Dock sichtbar ist).
+- **Systemmonitor:** CPU- und RAM-Balken, ab 70 % orange und ab 90 % rot. Ein Klick öffnet den Task-Manager. Er misst alle 2 s, nur solange das Dock sichtbar ist.
 - **Zwischenablage-Verlauf:** die letzten 10 kopierten Texte. Sie liegen nur im Arbeitsspeicher und werden nie auf die Festplatte geschrieben. Was Passwort-Manager als privat markieren, wird übersprungen. Ein Klick auf einen Eintrag fügt ihn im vorherigen Fenster ein.
 - **Einstellungsfenster** im Glas-Look des Docks (Rechtsklick aufs Dock → **Einstellungen …**):
   - **Widgets:** ein Schalter für jedes Widget.
   - **Dock:** Regler für Symbolgröße, Vergrößerung und Genie-Effekt, Welle oder Vergrößern, automatisches Ausblenden, Start-Knopf.
-  - **Allgemein:** mit Windows starten, Taskleiste ausblenden, Monitor, `settings.ini` öffnen oder neu laden, Beenden.
+  - **Allgemein:** Sprache (Auto, Deutsch, Englisch), mit Windows starten, Taskleiste ausblenden, Monitor, `settings.ini` öffnen oder neu laden, Beenden.
   - Jede Änderung wirkt sofort, schon beim Ziehen eines Reglers; gespeichert wird beim Loslassen.
 - **Schnell per Rechtsklick:** **Widgets ›** im Dock-Menü schaltet Widgets ein und aus, ein Rechtsklick auf ein Widget blendet nur dieses aus.
 - **Taskleiste ersetzen:**
@@ -123,6 +124,7 @@ Die Datei liegt unter `%APPDATA%\GlassDock\settings.ini`.
 | `HideTaskbar`        | 1        | Windows-Taskleiste ausblenden                 |
 | `AutoHide`           | 0        | Dock automatisch ausblenden                   |
 | `StartButton`        | 1        | Start-Knopf im Dock                           |
+| `Language`           | auto     | `auto` wie Windows, `de` oder `en`            |
 
 - **Widgets** stehen in `[Widgets]`: `Tray`, `Media`, `Claude`, `SystemMonitor`, `Clipboard`, `Status`, `Clock` (1 = sichtbar). Das Einstellungsfenster ändert diese Werte für dich.
 - **Angeheftete Apps** stehen in `[Pinned]` und `[Pinned.N]`.
@@ -139,6 +141,10 @@ Claude Code meldet seinen Zustand über [Hooks](https://docs.claude.com/en/docs/
 2. Starte Claude neu.
 
 `--claude-hook` schreibt je Session nur eine winzige Statusdatei nach `%USERPROFILE%\.glassdock\claude\`, und das Dock beobachtet diesen Ordner ohne Polling. Der Ordner liegt bewusst nicht in AppData: Windows leitet AppData-Schreibzugriffe der Claude-Desktop-App (einer Store-App) in deren privaten Paketordner um, wo das Dock sie nie sähe.
+
+#### Nutzungsanzeige
+
+Das Widget zeigt auch, wie viel vom 5-Stunden- und Wochenlimit verbraucht ist. GlassDock fragt dafür im Hintergrund die Claude-Code-Kommandozeile (`claude -p /usage`): alle 5 Minuten und höchstens einmal pro Minute, während Claude arbeitet. Das ist ein lokaler Befehl, keine Modellanfrage, und er zählt auch den Verbrauch aus der Desktop-App. Nötig sind ein Claude-Abo und die angemeldete [Claude-Code-CLI](https://code.claude.com/docs/en/setup).
 
 ## Messwerte
 
@@ -157,7 +163,7 @@ Fünf laufende Apps, Widget-Leiste aktiv. RAM ist der „private Arbeitssatz“ 
 | CPU während Vergrößerung (Maus ständig in Bewegung) | **≈ 19 % eines Kerns** (2,4 % von 8 Kernen), 60 fps           |
 | CPU nach Ende jeder Animation                       | sofort wieder 0 % (blockierendes `GetMessage`)                |
 | Genie-Effekt                                        | Start nach 25–40 ms, ~2 ms pro Frame, 60 fps                  |
-| EXE-Größe                                           | **~640 KB**                                                   |
+| EXE-Größe                                           | **~700 KB** (v1.2)                                            |
 | Threads / Handles im Leerlauf                       | 8 / ~530                                                      |
 
 Woher der RAM kommt (Leerlauf v1.0, ~28 MB; die Widgets aus v1.1 kommen mit rund 9 MB dazu):

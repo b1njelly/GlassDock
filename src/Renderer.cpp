@@ -1,4 +1,5 @@
 #include "Renderer.h"
+#include "Theme.h"
 
 #include "Win32Util.h"
 
@@ -297,8 +298,9 @@ void Renderer::DrawBackground(const Frame& frame)
     };
 
     // 1) Grundtönung: leicht, damit der Blur dahinter sichtbar bleibt
-    brush_->SetColor(style.dark ? D2D1::ColorF(0.08f, 0.08f, 0.10f, 0.22f)
-                                : D2D1::ColorF(1.00f, 1.00f, 1.00f, 0.28f));
+    brush_->SetColor(Glass(style.dark ? D2D1::ColorF(0.08f, 0.08f, 0.10f, 0.22f)
+                                      : D2D1::ColorF(1.00f, 1.00f, 1.00f, 0.28f),
+                           0.58f));
     fill(shape, outerPath.Get(), brush_.Get());
 
     // Der Hügel ragt über das Blur-Fenster hinaus (Windows kann den Blur nicht formen):
@@ -307,8 +309,9 @@ void Renderer::DrawBackground(const Frame& frame)
     {
         dc_->PushAxisAlignedClip(D2D1::RectF(bar.left, bar.top - frame.hill.amplitude - 2.0f, bar.right, bar.top),
                                  D2D1_ANTIALIAS_MODE_ALIASED);
-        brush_->SetColor(style.dark ? D2D1::ColorF(0.07f, 0.07f, 0.08f, 0.34f)
-                                    : D2D1::ColorF(0.95f, 0.95f, 0.96f, 0.42f));
+        brush_->SetColor(Glass(style.dark ? D2D1::ColorF(0.07f, 0.07f, 0.08f, 0.34f)
+                                          : D2D1::ColorF(0.95f, 0.95f, 0.96f, 0.42f),
+                               0.34f));
         dc_->FillGeometry(outerPath.Get(), brush_.Get());
         dc_->PopAxisAlignedClip();
     }

@@ -14,7 +14,6 @@
 
 #include <cstdint>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace gd {
@@ -30,7 +29,6 @@ enum class WidgetHit
 {
     None,
     TrayToggle,
-    TrayIcon,
     MediaInfo,
     MediaPrevious,
     MediaPlayPause,
@@ -45,7 +43,6 @@ enum class WidgetHit
 struct WidgetHitResult
 {
     WidgetHit kind = WidgetHit::None;
-    std::uint64_t trayId = 0;
     bool operator==(const WidgetHitResult&) const = default;
 };
 
@@ -65,7 +62,6 @@ public:
     void SetStatus(const StatusInfo& status);
     void SetMedia(MediaInfo media);
     void SetTray(const std::vector<TrayIcon>& icons, bool available);
-    void SetTrayExpanded(bool expanded);
     void SetToggles(const WidgetToggles& toggles);
     void SetClaude(const ClaudeInfo& claude);
     void SetSysInfo(const SysInfo& sys);
@@ -73,7 +69,6 @@ public:
     // Drehung des Claude-Symbols, solange Claude arbeitet (Radiant)
     void SetClaudeSpin(float angle) { claudeSpin_ = angle; }
     [[nodiscard]] const ClaudeInfo& Claude() const { return claude_; }
-    [[nodiscard]] bool TrayExpanded() const { return trayExpanded_; }
     [[nodiscard]] const MediaInfo& Media() const { return media_; }
 
     // true, wenn sich die Hervorhebung geändert hat (neu zeichnen)
@@ -87,28 +82,20 @@ public:
     [[nodiscard]] WidgetHitResult HitTest(float x, float y) const;
     // Rechteck eines Bereichs (z. B. für die Position eines Menüs)
     [[nodiscard]] D2D1_RECT_F Bounds(WidgetHit kind) const;
-    [[nodiscard]] std::wstring TrayTip(std::uint64_t id) const;
+    // Symbole des Infobereichs für das Menü über dem Pfeil
+    struct TrayEntry
+    {
+        std::uint64_t id = 0;
+        HICON icon = nullptr;
+        std::wstring tip;
+    };
+    [[nodiscard]] const std::vector<TrayEntry>& TrayEntries() const { return tray_; }
 
     void ReleaseDeviceResources();
 
 private:
     template <typename T>
     using ComPtr = Microsoft::WRL::ComPtr<T>;
-
-    struct TrayEntry
-    {
-        std::uint64_t id = 0;
-        std::uint64_t iconVersion = 0;
-        HICON icon = nullptr;
-        std::wstring tip;
-        D2D1_RECT_F rect{};
-    };
-    struct TrayBitmap
-    {
-        std::uint64_t iconVersion = 0;
-        UINT px = 0;
-        ComPtr<ID2D1Bitmap1> bitmap;
-    };
 
     void CreateFormats();
     [[nodiscard]] float MeasureText(const std::wstring& text, IDWriteTextFormat* format) const;
@@ -126,7 +113,7 @@ private:
     void DrawClipboard(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush);
     void DrawStatus(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush);
     void DrawClock(ID2D1DeviceContext* dc, ID2D1SolidColorBrush* brush);
-    [[nodiscard]] bool IsHovered(WidgetHit kind, std::uint64_t trayId = 0) const;
+    [[nodiscard]] bool IsHovered(WidgetHit kind) const;
 
     Metrics metrics_;
     bool dirty_ = true; // Breiten neu messen
@@ -138,7 +125,6 @@ private:
     MediaInfo media_;
     std::vector<TrayEntry> tray_;
     bool trayAvailable_ = false;
-    bool trayExpanded_ = false;
     WidgetHitResult hover_;
     WidgetToggles toggles_;
     ClaudeInfo claude_;
@@ -153,6 +139,8 @@ private:
     float clockWidth_ = 0.0f;
     float claudeWidth_ = 0.0f;
     float claudeTextWidth_ = 0.0f;
+    float usageWidth_ = 0.0f;
+    float usageLabelWidth_ = 0.0f;
     float sysWidth_ = 0.0f;
     float sysLabelWidth_ = 0.0f;
     float sysValueWidth_ = 0.0f;
@@ -162,7 +150,6 @@ private:
 
     // Positionen (nach Arrange)
     D2D1_RECT_F trayRect_{};
-    D2D1_RECT_F trayToggleRect_{};
     D2D1_RECT_F mediaRect_{};
     D2D1_RECT_F mediaInfoRect_{};
     D2D1_RECT_F prevRect_{};
@@ -190,7 +177,6 @@ private:
     ComPtr<ID2D1Bitmap1> cover_;
     std::uint64_t coverId_ = 0;
     ComPtr<ID2D1StrokeStyle> roundStroke_;
-    std::unordered_map<std::uint64_t, TrayBitmap> trayBitmaps_;
 };
 
 } // namespace gd

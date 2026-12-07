@@ -32,6 +32,8 @@ enum class SettingId
     IconSize,    // DIP
     Magnify,     // Prozent der Icon-Größe unter der Maus
     HoverMode,   // 0 = Welle, 1 = Vergrößern
+    Language,    // 0 = Auto, 1 = Deutsch, 2 = English
+    Theme,       // Index in kThemes
     GenieSpeed,  // ms beim Minimieren
     AutoHide,
     StartButton,
@@ -65,7 +67,7 @@ struct SettingsHost
 class SettingsWindow
 {
 public:
-    enum class Page { Widgets, Dock, General };
+    enum class Page { Widgets, Dock, Themes, General };
 
     SettingsWindow() = default;
     ~SettingsWindow();
@@ -102,6 +104,8 @@ private:
         std::vector<std::wstring> segments;
         std::wstring buttonText;
         bool danger = false;
+        int value = 0;          // Theme-Zeile: Index
+        bool swatch = false;    // Farbpunkt vor der Beschriftung
         bool cardStart = false; // erste Zeile einer Karte
         bool cardEnd = false;   // letzte Zeile einer Karte
         D2D1_RECT_F rect{};     // ganze Zeile (DIP)

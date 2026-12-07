@@ -2,23 +2,23 @@
 
 A macOS-style dock for Windows 11 that replaces the Windows taskbar.
 Native C++20 with Win32, Direct2D and DirectComposition: no Electron, no .NET, no third-party libraries.
-One ~640 KB `.exe`, no installer, no admin rights, **0 % CPU when idle**.
+One ~700 KB `.exe`, no installer, no admin rights, **0 % CPU when idle**.
 
 <p align="left">
   <a href="https://ko-fi.com/b1njelly"><img alt="Support GlassDock on Ko-fi" src="https://img.shields.io/badge/Support_GlassDock-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white"></a>
   <a href="../../releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/b1njelly/GlassDock?style=for-the-badge&label=Download&color=5AA2FF"></a>
 </p>
 
-## ✨ New in 1.1
+## ✨ New in 1.2
 
-<img src="docs/settings.gif" width="560" alt="Settings window: turning a widget off and resizing the dock, applied live">
+<img src="docs/themes.png" width="480" alt="Themes page of the settings window with seven color schemes">
 
-- **Settings window** in the dock's glass style: switches and sliders for widgets, icon size, magnification, genie speed, auto-hide and more, all applied live. Right-click the dock → *Einstellungen …*, or run `GlassDock.exe --settings`.
-- **New widgets:** Claude Code status (*working*, *waiting for you*, *done*), live CPU & RAM, and clipboard history (last 10 texts, one click to paste).
+- **7 themes:** Match Windows, Midnight, Graphite, Rose, Forest, Sunset and Frost.
+- **English and German**, switchable in the settings.
+- **Notification area** as a glass icon grid behind an arrow next to the clock.
+- **Claude usage:** 5-hour and weekly limit with bars in the Claude widget.
 
-![The new widgets: Claude status, CPU and RAM, clipboard history](docs/widgets.png)
-
-[All changes in the release notes →](../../releases/tag/v1.1.0)
+[All changes in the release notes →](../../releases/tag/v1.2.0)
 
 ![GlassDock](docs/dock.png)
 
@@ -71,14 +71,15 @@ Grab `GlassDock-vX.Y.Z.zip` from the [Releases](../../releases) page, unzip it a
   - hold it on the icon for about a second to bring the app forward, then drop the file straight into its window;
   - drop a program (`.exe`) or shortcut on an empty spot to pin it.
 - **Reorder by drag & drop:** neighbours make room, and the order of pinned apps is saved.
-- **Widget area:** notification area (tray icons), media controls, Wi-Fi, volume, battery, clock and date.
+- **Widget area:** media controls, Wi-Fi, volume, battery, clock and date. The arrow next to them opens the notification area as an icon grid above the dock; left- and right-click work like in the taskbar.
+- **Themes:** Match Windows, Midnight, Graphite, Rose, Forest, Sunset and Frost (settings → **Themes**, or `Theme=` in `settings.ini`).
 - **Claude widget:** shows what [Claude Code](https://claude.com/claude-code) is doing: *working…* (spinning icon), *waiting for you* (orange), *done ✓* (green). Click it to bring the Claude window forward. Needs a one-time hook setup, see [Claude widget](#claude-widget).
-- **System monitor:** CPU and RAM bars that turn orange from 70 % and red from 90 %. Click to open Task Manager. It is the only widget that samples on a timer (every 2 s, and only while the dock is visible).
+- **System monitor:** CPU and RAM bars that turn orange from 70 % and red from 90 %. Click to open Task Manager. It samples every 2 s, and only while the dock is visible.
 - **Clipboard history:** the last 10 copied texts, kept in memory only and never written to disk. Content that password managers mark as private is skipped. Click an entry to paste it into the window you were typing in.
-- **Settings window** in the dock's glass style (right-click the dock → **Einstellungen …**):
+- **Settings window** in the dock's glass style (right-click the dock → **Settings …**):
   - **Widgets:** a switch for every widget.
   - **Dock:** sliders for icon size, magnification and genie speed, hill or magnify, auto-hide, Start button.
-  - **General:** start with Windows, hide the taskbar, monitor, open or reload `settings.ini`, quit.
+  - **General:** language (Auto, German, English), start with Windows, hide the taskbar, monitor, open or reload `settings.ini`, quit.
   - Every change applies live while you drag; it is saved when you let go.
 - **Quick right-click tweaks:** **Widgets ›** in the dock menu turns widgets on or off, and right-clicking a widget hides just that one.
 - **Replaces the taskbar:**
@@ -90,7 +91,7 @@ Grab `GlassDock-vX.Y.Z.zip` from the [Releases](../../releases) page, unzip it a
 ## Usage
 
 - **Start:** run `GlassDock.exe`. Only one instance runs at a time.
-- **Settings:** right-click the dock → **Einstellungen …**, or run `GlassDock.exe --settings` (also works as a shortcut).
+- **Settings:** right-click the dock → **Settings …**, or run `GlassDock.exe --settings` (also works as a shortcut).
 - **Tray menu** (GlassDock icon in the dock's notification area):
   - Hide / restore taskbar
   - Auto-hide dock
@@ -122,6 +123,7 @@ Settings live in `%APPDATA%\GlassDock\settings.ini`.
 | `HideTaskbar`     | 1       | Hide the Windows taskbar                                             |
 | `AutoHide`        | 0       | Auto-hide the dock                                                   |
 | `StartButton`     | 1       | Show the Start button in the dock                                    |
+| `Language`        | auto    | `auto` follows Windows (German, otherwise English), `de` or `en`     |
 
 - **Widgets** are switched on and off in `[Widgets]`: `Tray`, `Media`, `Claude`, `SystemMonitor`, `Clipboard`, `Status`, `Clock` (1 = shown). The settings window changes these for you.
 - **Pinned apps** are stored in `[Pinned]` and `[Pinned.N]`.
@@ -148,6 +150,10 @@ Claude Code reports its state to GlassDock through [hooks](https://docs.claude.c
 2. Restart Claude.
 
 `--claude-hook` only writes a tiny state file per session to `%USERPROFILE%\.glassdock\claude\`, and the dock watches that folder without polling. It does not go in AppData on purpose: Windows redirects AppData writes from the Claude desktop app (a Store app) into its private package folder, where the dock would never see them.
+
+#### Usage limits
+
+The widget also shows how much of your 5-hour and weekly limit is used. GlassDock asks the Claude Code command line (`claude -p /usage`) in the background: every 5 minutes, and at most once a minute while Claude is working. This is a local command, not a model request, and it also covers usage from the desktop app. It needs a Claude subscription and the [Claude Code CLI](https://code.claude.com/docs/en/setup), signed in.
 
 ## Building
 
@@ -179,7 +185,7 @@ Measured on Windows 11 build 26300, Intel Arc graphics, 2880×1800 at 200 %, Rel
 | CPU while the mouse moves over the dock       | ≈ 19 % of one core (2.4 % of 8 cores), 60 fps         |
 | CPU after every animation                     | back to 0 % immediately (blocking `GetMessage`)       |
 | Genie effect                                  | starts after 25–40 ms, ~2 ms per frame, 60 fps        |
-| EXE size                                      | **~640 KB**                                           |
+| EXE size (v1.2)                               | **~700 KB**                                           |
 
 About 18 MB of the idle RAM is D3D11, Direct2D and the graphics driver before the dock draws anything.
 The widgets added in v1.1 raise idle RAM to about 37 MB; after a few hours Windows trims it to around 21 MB. Getting back under 30 MB is planned.
@@ -197,7 +203,7 @@ The widgets added in v1.1 raise idle RAM to about 37 MB; after a few hours Windo
 - **Hiding the taskbar relies on undocumented behaviour** (`Shell_TrayWnd` plus an AppBar). Windows updates may change it. If anything goes wrong, use `--restore-taskbar`. Explorer restarts are detected.
 - **Blur** uses the undocumented `SetWindowCompositionAttribute` acrylic on Windows 11. The official DWM backdrop turns grey because the dock is never the active window.
 - **Multi-monitor:** the dock appears on exactly one monitor (selectable). Other monitors get no dock, but their taskbar is hidden too.
-- The UI (menus) is currently in German.
+- The UI is available in German and English only.
 - Tested only on Windows 11 with Intel graphics. Windows 10 22H2 is intended but untested.
 
 ## Support

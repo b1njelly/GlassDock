@@ -1,4 +1,5 @@
 #include "Tray.h"
+#include "Lang.h"
 
 #include "resource.h"
 
@@ -87,12 +88,12 @@ Tray::Command Tray::ShowMenu(POINT point, const MenuState& state)
         AppendMenuW(menu.get(), MF_STRING | (checked ? MF_CHECKED : 0u), static_cast<UINT_PTR>(cmd), text);
     };
 
-    add(Command::TaskManager, L"Task-Manager", false);
+    add(Command::TaskManager, Tr(L"Task-Manager", L"Task Manager"), false);
     AppendMenuW(menu.get(), MF_SEPARATOR, 0, nullptr);
     add(Command::ToggleTaskbar,
-        state.taskbarHidden ? L"Windows-Taskleiste wiederherstellen" : L"Windows-Taskleiste ausblenden");
-    add(Command::ToggleAutoHide, L"Dock automatisch ausblenden", state.autoHide);
-    add(Command::ToggleStartButton, L"Start-Knopf anzeigen", state.startButton);
+        state.taskbarHidden ? Tr(L"Windows-Taskleiste wiederherstellen", L"Restore Windows taskbar") : Tr(L"Windows-Taskleiste ausblenden", L"Hide Windows taskbar"));
+    add(Command::ToggleAutoHide, Tr(L"Dock automatisch ausblenden", L"Auto-hide dock"), state.autoHide);
+    add(Command::ToggleStartButton, Tr(L"Start-Knopf anzeigen", L"Show Start button"), state.startButton);
 
     // Monitor-Auswahl (nur bei mehreren Monitoren interessant, aber immer sichtbar)
     UniqueMenu monitors(CreatePopupMenu());
@@ -109,12 +110,12 @@ Tray::Command Tray::ShowMenu(POINT point, const MenuState& state)
             (void)monitors.release();
     }
 
-    add(Command::ToggleAutostart, L"Mit Windows starten", state.autostart);
+    add(Command::ToggleAutostart, Tr(L"Mit Windows starten", L"Start with Windows"), state.autostart);
     AppendMenuW(menu.get(), MF_SEPARATOR, 0, nullptr);
-    add(Command::EditSettings, L"Einstellungen bearbeiten");
-    add(Command::ReloadSettings, L"Einstellungen neu laden");
+    add(Command::EditSettings, Tr(L"Einstellungen bearbeiten", L"Edit settings"));
+    add(Command::ReloadSettings, Tr(L"Einstellungen neu laden", L"Reload settings"));
     AppendMenuW(menu.get(), MF_SEPARATOR, 0, nullptr);
-    add(Command::Exit, L"GlassDock beenden");
+    add(Command::Exit, Tr(L"GlassDock beenden", L"Quit GlassDock"));
 
     // Ohne Vordergrund schließt sich das Menü nicht beim Klick daneben
     SetForegroundWindow(owner_);

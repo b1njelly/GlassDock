@@ -81,6 +81,17 @@ DockSettings Settings::LoadDock() const
     result.autoHide = readOrInit(L"AutoHide", result.autoHide ? 1 : 0) != 0;
     result.showStart = readOrInit(L"StartButton", result.showStart ? 1 : 0) != 0;
     result.monitor = Read(kSection, L"Monitor");
+    const std::wstring language = Read(kSection, L"Language");
+    if (language == L"de")
+        result.language = Language::German;
+    else if (language == L"en")
+        result.language = Language::English;
+    else if (language.empty())
+        Write(kSection, L"Language", L"auto");
+    const std::wstring theme = Read(kSection, L"Theme");
+    result.theme = FindTheme(theme.c_str());
+    if (theme.empty())
+        Write(kSection, L"Theme", kThemes[0].key);
     return result;
 }
 
@@ -108,6 +119,19 @@ void Settings::SaveWidgets(const WidgetToggles& w) const
     put(L"Clipboard", w.clipboard);
     put(L"Status", w.status);
     put(L"Clock", w.clock);
+}
+
+void Settings::SaveLanguage(Language language) const
+{
+    if (!path_.empty())
+        Write(kSection, L"Language",
+              language == Language::German ? L"de" : language == Language::English ? L"en" : L"auto");
+}
+
+void Settings::SaveTheme(int theme) const
+{
+    if (!path_.empty() && theme >= 0 && theme < kThemeCount)
+        Write(kSection, L"Theme", kThemes[theme].key);
 }
 
 void Settings::SaveMonitor(const std::wstring& device) const

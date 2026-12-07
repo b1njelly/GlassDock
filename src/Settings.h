@@ -1,5 +1,8 @@
 #pragma once
 
+#include "Lang.h"
+#include "Theme.h"
+
 #include <string>
 #include <vector>
 
@@ -30,6 +33,8 @@ struct DockSettings
     bool autoHide = false;   // Dock nur zeigen, wenn die Maus an den unteren Rand geht
     bool showStart = true;   // Startmenü-Knopf links im Dock
     std::wstring monitor;    // Gerätename (\\.\DISPLAY2); leer = primärer Monitor
+    Language language = Language::Auto;
+    int theme = 0;           // Index in kThemes
     WidgetToggles widgets;
 };
 
@@ -43,7 +48,7 @@ struct PinnedApp
 // INI-Datei in %APPDATA%\GlassDock\settings.ini (UTF-16, damit Umlaute in Pfaden gehen)
 //
 // [Dock]         IconSize=36  MaxIconSize=60  MagnifyRadius=3  HideTaskbar=1  AutoHide=0
-//                StartButton=1  Monitor=
+//                StartButton=1  Monitor=  Language=auto|de|en  Theme=system
 // [Pinned]       Count=2
 // [Pinned.0]     Path=C:\...\app.exe  Args=...  AUMID=...
 class Settings
@@ -57,6 +62,8 @@ public:
     void SaveInt(const wchar_t* key, int value) const;
     void SaveWidgets(const WidgetToggles& widgets) const;
     void SaveMonitor(const std::wstring& device) const;
+    void SaveLanguage(Language language) const;
+    void SaveTheme(int theme) const;
     [[nodiscard]] const std::wstring& Path() const { return path_; }
 
     [[nodiscard]] std::vector<PinnedApp> LoadPinned() const;

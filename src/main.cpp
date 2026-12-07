@@ -103,6 +103,8 @@ int WINAPI wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE, _In_ PWSTR cmdL
         if (const wchar_t* watchdog = wcsstr(cmdLine, L"--watchdog "))
             return RunWatchdog(watchdog + 11);
         // Aufruf aus einem Claude-Code-Hook: Status fürs Claude-Widget schreiben, kein Dock starten
+        if (wcsstr(cmdLine, L"--claude-statusline"))
+            return gd::ClaudeService::RunStatusLine();
         if (wcsstr(cmdLine, L"--claude-hook"))
             return gd::ClaudeService::RunHook();
         // Notfall (restore-taskbar.bat): ursprünglichen Taskleisten-Zustand wiederherstellen
