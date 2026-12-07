@@ -10,6 +10,11 @@ Ein Dock im macOS-Stil für Windows 11 (und Windows 10 22H2). Es ersetzt die Win
 Geschrieben in C++20 mit Win32, Direct2D und DirectComposition, ohne Fremdbibliotheken.
 Die EXE hat rund 570 KB und läuft ohne Installation und ohne Admin-Rechte.
 
+<p align="left">
+  <a href="https://ko-fi.com/b1njelly"><img alt="GlassDock auf Ko-fi unterstützen" src="https://img.shields.io/badge/GlassDock_unterst%C3%BCtzen-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white"></a>
+  <a href="../../releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/b1njelly/GlassDock?style=for-the-badge&label=Download&color=5AA2FF"></a>
+</p>
+
 ## Features
 
 - **Glas-Optik:** Blur hinter dem Dock (Acrylic), abgerundet, folgt dem dunklen oder hellen Systemmodus.
@@ -155,3 +160,12 @@ Nach dem ersten Genie-Effekt behält der Grafiktreiber etwa 1 MB als Puffer-Pool
 - **Blur** nutzt unter Windows 11 die undokumentierte `SetWindowCompositionAttribute`-Acrylic-Variante. Die offizielle DWM-Variante wird grau, weil das Dock nie das aktive Fenster ist.
 - **Multi-Monitor:** Das Dock erscheint auf genau einem wählbaren Monitor. Zweitmonitore bekommen keine eigene Leiste, deren Windows-Taskleiste wird aber ausgeblendet.
 - Getestet nur auf Windows 11 mit Intel-Grafik. Windows 10 ist vorgesehen, aber nicht getestet.
+
+## Unterstützen
+
+GlassDock ist kostenlos und Open Source, und das bleibt so: keine Werbung, kein Tracking, keine Bezahlschranke.
+Wenn es deinen Desktop ein bisschen schöner macht, kannst du mir einen Kaffee spendieren. Das hilft mir, weiter Fehler zu beheben und neue Features zu bauen. ☕💙
+
+<a href="https://ko-fi.com/b1njelly"><img height="42" alt="Spendier mir einen Kaffee auf Ko-fi" src="https://ko-fi.com/img/githubbutton_sm.svg"></a>
+
+Gerade kein Geld übrig? Ein ⭐ auf GitHub hilft auch.

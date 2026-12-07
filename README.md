@@ -8,6 +8,11 @@ A macOS-style dock for Windows 11 that replaces the Windows taskbar.
 Native C++20 with Win32, Direct2D and DirectComposition: no Electron, no .NET, no third-party libraries.
 One ~570 KB `.exe`, no installer, no admin rights, **0 % CPU when idle**.
 
+<p align="left">
+  <a href="https://ko-fi.com/b1njelly"><img alt="Support GlassDock on Ko-fi" src="https://img.shields.io/badge/Support_GlassDock-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white"></a>
+  <a href="../../releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/b1njelly/GlassDock?style=for-the-badge&label=Download&color=5AA2FF"></a>
+</p>
+
 ![GlassDock](docs/dock.png)
 
 **Hover hill**
@@ -151,6 +156,15 @@ About 18 MB of the idle RAM is D3D11, Direct2D and the graphics driver before th
 - **Multi-monitor:** the dock appears on exactly one monitor (selectable). Other monitors get no dock, but their taskbar is hidden too.
 - The UI (menus) is currently in German.
 - Tested only on Windows 11 with Intel graphics. Windows 10 22H2 is intended but untested.
+
+## Support
+
+GlassDock is free and open source, and it stays that way: no ads, no tracking, no paywall.
+If it makes your desktop a little nicer, you can buy me a coffee. It helps me keep fixing bugs and building new features. ☕💙
+
+<a href="https://ko-fi.com/b1njelly"><img height="42" alt="Buy me a coffee on Ko-fi" src="https://ko-fi.com/img/githubbutton_sm.svg"></a>
+
+Not in the mood to spend money? A ⭐ on GitHub helps too.
 
 ## License
 
