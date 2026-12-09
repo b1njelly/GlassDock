@@ -25,6 +25,24 @@ Die EXE hat rund 800 KB und läuft ohne Installation und ohne Admin-Rechte.
 
 [Alle Änderungen in den Release Notes →](../../releases/tag/v1.3.1)
 
+![GlassDock](docs/dock.png)
+
+**Hügel beim Überfahren**
+
+![Hügel beim Überfahren](docs/hover.gif)
+
+**Live-Fenstervorschau**
+
+![Fenstervorschau](docs/preview.png)
+
+**Schnellsuche (Alt+Leertaste)**
+
+![Schnellsuche](docs/search.png)
+
+**Monatskalender (Klick auf die Uhr)**
+
+![Monatskalender](docs/calendar.png)
+
 ## Features
 
 - **Glas-Optik:** Blur hinter dem Dock (Acrylic), abgerundet, folgt dem dunklen oder hellen Systemmodus.

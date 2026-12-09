@@ -33,6 +33,14 @@ One ~800 KB `.exe`, no installer, no admin rights, **0 % CPU when idle**.
 
 ![Window preview](docs/preview.png)
 
+**Quick search (Alt+Space)**
+
+![Quick search](docs/search.png)
+
+**Month calendar (click the clock)**
+
+![Month calendar](docs/calendar.png)
+
 *Deutsche Version: [README.de.md](README.de.md)*
 
 ## Download
