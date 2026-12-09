@@ -31,6 +31,23 @@ bool HasClass(HWND hwnd, const wchar_t* name)
     wchar_t cls[64];
     return GetClassNameW(hwnd, cls, ARRAYSIZE(cls)) > 0 && CompareStringOrdinal(cls, -1, name, -1, FALSE) == CSTR_EQUAL;
 }
+
+// Fenster mit mehr Rechten als das Dock (Admin-Programme, wartende UAC-Abfrage mit dem Schild).
+// Windows verwirft ShowWindow und Nachrichten an sie; ist das Token nicht lesbar, gilt dasselbe.
+bool IsElevatedWindow(HWND hwnd)
+{
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    const UniqueHandle process{OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)};
+    HANDLE raw = nullptr;
+    if (!process || !OpenProcessToken(process.get(), TOKEN_QUERY, &raw))
+        return true;
+    const UniqueHandle token{raw};
+    TOKEN_ELEVATION elevation{};
+    DWORD size = 0;
+    return !GetTokenInformation(token.get(), TokenElevation, &elevation, sizeof(elevation), &size) ||
+           elevation.TokenIsElevated != 0;
+}
 } // namespace
 
 DockWindow::~DockWindow()
@@ -2731,7 +2748,8 @@ void DockWindow::ActivateWindowAnimated(const DockItem& item, HWND hwnd)
 {
     RECT icon{};
     genie_.SetDevice(renderer_.Context(), renderer_.Device());
-    if (hwnd && IsIconic(hwnd) && IconScreenRect(item.id.key, icon) && genie_.StartRestore(hwnd, icon))
+    if (hwnd && IsIconic(hwnd) && !IsElevatedWindow(hwnd) && IconScreenRect(item.id.key, icon) &&
+        genie_.StartRestore(hwnd, icon))
         return;
     ActivateWindow(hwnd);
 }
@@ -2740,6 +2758,14 @@ void DockWindow::ActivateWindow(HWND hwnd)
 {
     if (!hwnd || !IsWindow(hwnd))
         return;
+
+    if (IsElevatedWindow(hwnd))
+    {
+        // Wie die Taskleiste: Windows selbst wechseln und wiederherstellen lassen (TRUE = wie Alt+Tab).
+        // Damit öffnet sich auch die UAC-Abfrage, die als blinkendes Schild wartet
+        SwitchToThisWindow(hwnd, TRUE);
+        return;
+    }
 
     if (IsIconic(hwnd))
     {
