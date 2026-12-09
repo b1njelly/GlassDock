@@ -11,7 +11,11 @@ Die EXE hat rund 800 KB und läuft ohne Installation und ohne Admin-Rechte.
   <a href="../../releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/b1njelly/GlassDock?style=for-the-badge&label=Download&color=5AA2FF"></a>
 </p>
 
-## ✨ Neu in 1.3
+## ✨ Neu in 1.3.1
+
+- **Admin-Abfragen gehen aus dem Dock:** Das Schild einer wartenden Windows-Admin-Abfrage (UAC) und Fenster von Programmen, die als Administrator laufen, öffnen sich jetzt per Klick.
+
+### Neu in 1.3
 
 - **Schnellsuche** für Apps und Dateien: **Alt+Leertaste**.
 - **Neue Widgets:** Timer, Notizen zum Abhaken, Mikrofon stumm und Wach bleiben.
@@ -19,7 +23,7 @@ Die EXE hat rund 800 KB und läuft ohne Installation und ohne Admin-Rechte.
 - **Ordner im Dock:** Downloads und Co. anheften und die neuesten Dateien sehen.
 - **Theme-Editor** für eigene Farben und **drei Profile** (Arbeit, Gaming, Aufnahme).
 
-[Alle Änderungen in den Release Notes →](../../releases/tag/v1.3.0)
+[Alle Änderungen in den Release Notes →](../../releases/tag/v1.3.1)
 
 ## Features
 
@@ -31,7 +35,8 @@ Die EXE hat rund 800 KB und läuft ohne Installation und ohne Admin-Rechte.
 - **Klick:**
   - startet die App bzw. holt ihr Fenster nach vorne;
   - minimiert das Fenster, wenn es schon aktiv ist;
-  - wechselt bei mehreren Fenstern reihum.
+  - wechselt bei mehreren Fenstern reihum;
+  - öffnet auch Admin-Fenster und die wartende UAC-Abfrage (das Schild), wie die Taskleiste.
 - **Genie-Effekt (wie macOS):** Beim Minimieren und Wiederherstellen über das Dock wird das Fenster in das Icon gesaugt bzw. herausgezogen.
   - Das Fenster wird schon im Hintergrund aufgenommen, sobald die Maus aufs Dock kommt. So startet der Effekt ohne Verzögerung.
   - Die Windows-eigene Minimier-Animation zielt ebenfalls auf das Dock-Icon.

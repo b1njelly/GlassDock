@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(GlassDock VERSION 1.3.0 LANGUAGES CXX RC)
+project(GlassDock VERSION 1.3.1 LANGUAGES CXX RC)
 
 if(NOT MSVC)
     message(FATAL_ERROR "GlassDock wird nur mit MSVC (Visual Studio 2022) gebaut.")

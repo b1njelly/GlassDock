@@ -9,7 +9,11 @@ One ~800 KB `.exe`, no installer, no admin rights, **0 % CPU when idle**.
   <a href="../../releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/b1njelly/GlassDock?style=for-the-badge&label=Download&color=5AA2FF"></a>
 </p>
 
-## ✨ New in 1.3
+## ✨ New in 1.3.1
+
+- **Admin prompts work from the dock:** the shield of a waiting Windows admin (UAC) prompt, and windows of programs running as administrator, now open when you click them.
+
+### New in 1.3
 
 - **Quick search** for apps and files: press **Alt+Space**.
 - **New widgets:** timer, notes with checkboxes, microphone mute and keep awake.
@@ -17,7 +21,7 @@ One ~800 KB `.exe`, no installer, no admin rights, **0 % CPU when idle**.
 - **Folders in the dock:** pin Downloads and friends and see the newest files.
 - **Theme editor** for your own colors, and **three profiles** (work, gaming, recording).
 
-[All changes in the release notes →](../../releases/tag/v1.3.0)
+[All changes in the release notes →](../../releases/tag/v1.3.1)
 
 ![GlassDock](docs/dock.png)
 
@@ -48,7 +52,8 @@ Grab `GlassDock-vX.Y.Z.zip` from the [Releases](../../releases) page, unzip it a
 - **Click:**
   - launches the app or brings its window to the front;
   - minimizes it if it is already active;
-  - cycles through the windows if there are several.
+  - cycles through the windows if there are several;
+  - also opens admin windows and the waiting UAC prompt (the shield), like the taskbar.
 - **Genie effect (like macOS):** windows are sucked into their icon when you minimize from the dock, and pulled back out when you restore.
   - The window is captured in the background as soon as the mouse reaches the dock, so the effect starts without delay.
   - The built-in Windows minimize animation also flies into the right dock icon.
