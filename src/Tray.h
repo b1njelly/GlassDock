@@ -36,6 +36,7 @@ public:
         ToggleAutostart = 1006,
         ToggleStartButton = 1007,
         TaskManager = 1008,
+        Restart = 1009,
         // Seiten des Dock-Menüs
         PageWidgets = 1010,
         Back = 1012,

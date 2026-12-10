@@ -128,6 +128,7 @@ Tray::Command Tray::ShowMenu(POINT point, const MenuState& state)
     add(Command::EditSettings, Tr(L"Einstellungen bearbeiten", L"Edit settings"));
     add(Command::ReloadSettings, Tr(L"Einstellungen neu laden", L"Reload settings"));
     AppendMenuW(menu.get(), MF_SEPARATOR, 0, nullptr);
+    add(Command::Restart, Tr(L"GlassDock neu starten", L"Restart GlassDock"));
     add(Command::Exit, Tr(L"GlassDock beenden", L"Quit GlassDock"));
 
     // Ohne Vordergrund schließt sich das Menü nicht beim Klick daneben

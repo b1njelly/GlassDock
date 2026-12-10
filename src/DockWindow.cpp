@@ -48,6 +48,29 @@ bool IsElevatedWindow(HWND hwnd)
     return !GetTokenInformation(token.get(), TokenElevation, &elevation, sizeof(elevation), &size) ||
            elevation.TokenIsElevated != 0;
 }
+
+// Startet die EXE neu (auch eine inzwischen ausgetauschte); "--restart <pid>" wartet auf unser Ende
+bool StartSuccessor()
+{
+    wchar_t exe[MAX_PATH];
+    const DWORD length = GetModuleFileNameW(nullptr, exe, ARRAYSIZE(exe));
+    if (length == 0 || length >= ARRAYSIZE(exe))
+        return false;
+
+    wchar_t cmd[MAX_PATH + 64];
+    swprintf_s(cmd, L"\"%s\" --restart %lu", exe, GetCurrentProcessId());
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(exe, cmd, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi))
+    {
+        Log(L"Neustart nicht möglich: %lu", GetLastError());
+        return false;
+    }
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+}
 } // namespace
 
 DockWindow::~DockWindow()
@@ -1310,6 +1333,7 @@ void DockWindow::ShowDockMenuPage(POINT point, MenuPage page)
                 }
             }
             separator();
+            add(C::Restart, Tr(L"GlassDock neu starten", L"Restart GlassDock"));
             add(C::Exit, Tr(L"GlassDock beenden", L"Quit GlassDock"));
             items.back().danger = true;
         }
@@ -1499,6 +1523,11 @@ void DockWindow::HandleMenuCommand(Tray::Command command)
 
     switch (command)
     {
+    case Tray::Command::Restart:
+        // Nur beenden, wenn der Nachfolger wirklich läuft; er wartet auf unser Ende
+        if (StartSuccessor())
+            DestroyWindow(hwnd_);
+        break;
     case Tray::Command::Exit:
         DestroyWindow(hwnd_);
         break;

@@ -9,7 +9,11 @@ One ~800 KB `.exe`, no installer, no admin rights, **0 % CPU when idle**.
   <a href="../../releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/b1njelly/GlassDock?style=for-the-badge&label=Download&color=5AA2FF"></a>
 </p>
 
-## ✨ New in 1.3.1
+## ✨ New in 1.3.2
+
+- **Restart from the dock:** right-click an empty spot → **Restart GlassDock**.
+
+### New in 1.3.1
 
 - **Admin prompts work from the dock:** the shield of a waiting Windows admin (UAC) prompt, and windows of programs running as administrator, now open when you click them.
 
@@ -21,7 +25,7 @@ One ~800 KB `.exe`, no installer, no admin rights, **0 % CPU when idle**.
 - **Folders in the dock:** pin Downloads and friends and see the newest files.
 - **Theme editor** for your own colors, and **three profiles** (work, gaming, recording).
 
-[All changes in the release notes →](../../releases/tag/v1.3.1)
+[All changes in the release notes →](../../releases/tag/v1.3.2)
 
 ![GlassDock](docs/dock.png)
 
@@ -76,7 +80,7 @@ Grab `GlassDock-vX.Y.Z.zip` from the [Releases](../../releases) page, unzip it a
   - While the preview is open, it switches instantly when you move to another icon.
 - **Badges and progress, just like the taskbar:** overlay icons (e.g. unread counters from Discord or Outlook) show at the top right of the icon, and progress bars (downloads, file copies) show at the bottom: green normally, yellow when paused, red on error.
 - **Jump lists in the right-click menu:** recent files and folders, the app's own categories (e.g. "Most visited" in browsers) and tasks (e.g. "New incognito window").
-- **Right-click menu in the dock's glass style:** Open / New window, Keep in Dock / Remove from Dock, Close all windows, Quit. It is keyboard friendly. Right-click an empty spot for the GlassDock menu, with Task Manager at the top.
+- **Right-click menu in the dock's glass style:** Open / New window, Keep in Dock / Remove from Dock, Close all windows, Quit. It is keyboard friendly. Right-click an empty spot for the GlassDock menu, with Task Manager at the top and **Restart GlassDock** at the bottom.
 - **Mouse wheel over an icon:** scroll up to bring the app forward or cycle its windows, scroll down to minimize it.
 - **Drag files onto the dock:**
   - drop a file on an app icon to open it with that app;

@@ -11,7 +11,11 @@ Die EXE hat rund 800 KB und läuft ohne Installation und ohne Admin-Rechte.
   <a href="../../releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/b1njelly/GlassDock?style=for-the-badge&label=Download&color=5AA2FF"></a>
 </p>
 
-## ✨ Neu in 1.3.1
+## ✨ Neu in 1.3.2
+
+- **Neustart aus dem Dock:** Rechtsklick auf eine freie Stelle → **GlassDock neu starten**.
+
+### Neu in 1.3.1
 
 - **Admin-Abfragen gehen aus dem Dock:** Das Schild einer wartenden Windows-Admin-Abfrage (UAC) und Fenster von Programmen, die als Administrator laufen, öffnen sich jetzt per Klick.
 
@@ -23,7 +27,7 @@ Die EXE hat rund 800 KB und läuft ohne Installation und ohne Admin-Rechte.
 - **Ordner im Dock:** Downloads und Co. anheften und die neuesten Dateien sehen.
 - **Theme-Editor** für eigene Farben und **drei Profile** (Arbeit, Gaming, Aufnahme).
 
-[Alle Änderungen in den Release Notes →](../../releases/tag/v1.3.1)
+[Alle Änderungen in den Release Notes →](../../releases/tag/v1.3.2)
 
 ![GlassDock](docs/dock.png)
 
@@ -63,7 +67,7 @@ Die EXE hat rund 800 KB und läuft ohne Installation und ohne Admin-Rechte.
   - Hüpfen beim App-Start;
   - einzelnes Hüpfen bei „Aufmerksamkeit“ (blinkende Taskleisten-Schaltfläche);
   - Ein- und Ausblenden von Icons.
-- **Rechtsklick-Menü im Dock-Look** (gleiches Glas, gleiche Tönung, runde Ecken, Tastatur bedienbar): Öffnen bzw. Neues Fenster, Im Dock behalten / Vom Dock lösen, Alle Fenster schließen, Beenden. Rechtsklick auf eine freie Stelle öffnet das GlassDock-Menü (mit Task-Manager ganz oben).
+- **Rechtsklick-Menü im Dock-Look** (gleiches Glas, gleiche Tönung, runde Ecken, Tastatur bedienbar): Öffnen bzw. Neues Fenster, Im Dock behalten / Vom Dock lösen, Alle Fenster schließen, Beenden. Rechtsklick auf eine freie Stelle öffnet das GlassDock-Menü (Task-Manager ganz oben, **GlassDock neu starten** unten).
 - **Fenster-Vorschau:** Ruht die Maus kurz auf dem Icon einer laufenden App, erscheinen darüber Live-Bilder aller ihrer Fenster mit Titel (DWM-Thumbnails, im Glas-Look des Docks).
   - Klick holt das Fenster nach vorne; minimierte Fenster kommen mit Genie-Effekt.
   - × oder mittlere Maustaste schließt ein Fenster.

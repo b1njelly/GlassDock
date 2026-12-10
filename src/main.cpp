@@ -117,6 +117,15 @@ int WINAPI wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE, _In_ PWSTR cmdL
             RestoreTaskbarFromSettings();
             return 0;
         }
+        // "Neu starten" aus dem Menü: erst das Ende des alten Docks abwarten
+        if (const wchar_t* restart = wcsstr(cmdLine, L"--restart "))
+        {
+            const DWORD pid = static_cast<DWORD>(wcstoul(restart + 10, nullptr, 10));
+            const gd::UniqueHandle previous(OpenProcess(SYNCHRONIZE, FALSE, pid));
+            if (previous)
+                WaitForSingleObject(previous.get(), 10000);
+            Sleep(500); // der Wächter des alten Docks räumt noch auf
+        }
     }
 
     // Single-Instance: zweiter Start beendet sich sofort
